@@ -138,6 +138,14 @@ func coerceListElem(sc *ctx, raw ast.Expr, v ir.Expr, vt ir.Type, isSpread bool,
 				return v, nil
 			}
 		}
+		if converted, ok, err := implicitConvert(sc, v, vt, inner, line); err != nil {
+			return nil, err
+		} else if ok {
+			v, vt = converted, inner
+			if vt == elemType {
+				return v, nil
+			}
+		}
 	}
 	if !isSpread && elemType.Kind == ir.KindNullable && nullableInner(sc, elemType) == vt {
 		return &ir.NullWrapExpr{Value: v, Type: elemType}, nil

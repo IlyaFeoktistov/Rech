@@ -1187,6 +1187,19 @@ func analyzeBinaryExpr(sc *ctx, e *ast.BinaryExpr) (ir.Expr, error) {
 		if lt == ir.TypeTypeInfo && rt == ir.TypeTypeInfo {
 			return &ir.BinaryExpr{Op: e.Op, Left: left, Right: right, Type: ir.TypeBool}, nil
 		}
+		// "з == 7" у "Значение" - второй операнд заворачивается, как в
+		// любом месте с ожидаемым "Значение" (implicit_conversion.go).
+		if (lt == ir.TypeAny) != (rt == ir.TypeAny) {
+			if lt == ir.TypeAny {
+				right, err = boxAny(sc, right, e.Line)
+			} else {
+				left, err = boxAny(sc, left, e.Line)
+			}
+			if err != nil {
+				return nil, err
+			}
+			lt, rt = ir.TypeAny, ir.TypeAny
+		}
 		if lt != rt || !equatableTypes[lt] {
 			return nil, errAtLine(e.Line, CodeExprCheck, "оператор %q не поддерживается для типов %s и %s", e.Op, lt, rt)
 		}

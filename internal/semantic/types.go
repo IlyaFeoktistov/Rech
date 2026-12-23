@@ -180,6 +180,9 @@ func resolveTypeName(entities map[string]entitySig, methods map[string]map[strin
 		return resolveArrayTypeName(entities, methods, aliases, interfaces, enums, name)
 	}
 	if t, ok := primitiveTypes[name]; ok {
+		if t == ir.TypeAny {
+			anyTypeResolved = true
+		}
 		return t, nil
 	}
 	if _, ok := enums[name]; ok {

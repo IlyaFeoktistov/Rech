@@ -150,7 +150,7 @@
     бд.выполнить("CREATE TABLE users (username TEXT PRIMARY KEY, password_hash TEXT, salt TEXT)")
 
     переменная модель = новый Пользователь("admin", "хеш-пароля-условный", "соль-условная")
-    вывести `${выполнить_модель(бд, "INSERT INTO users (username, password_hash, salt) VALUES (?, ?, ?)", (Значение) модель)}\n`
+    вывести `${выполнить_модель(бд, "INSERT INTO users (username, password_hash, salt) VALUES (?, ?, ?)", модель)}\n`
 
     переменная пользователи = бд.запросить("SELECT username, password_hash, salt FROM users") как Список<Пользователь>
     вывести `${пользователи.длина()}\n`

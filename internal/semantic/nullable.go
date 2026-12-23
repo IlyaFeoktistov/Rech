@@ -199,6 +199,14 @@ func coerceExpr(sc *ctx, e ast.Expr, target ir.Type) (ir.Expr, error) {
 	if typ == target {
 		return value, nil
 	}
+	if converted, ok, err := implicitConvert(sc, value, typ, inner, exprLine(e)); err != nil {
+		return nil, err
+	} else if ok {
+		value, typ = converted, inner
+		if typ == target {
+			return value, nil
+		}
+	}
 	if target.Kind == ir.KindNullable && nullableInner(sc, target) == typ {
 		return &ir.NullWrapExpr{Value: value, Type: target}, nil
 	}
@@ -270,6 +278,11 @@ func analyzeNullCoalesce(e *ast.BinaryExpr, sc *ctx, left, right ir.Expr) (ir.Ex
 	right, _, err := coerceNumericConst(right, inner, e.Line)
 	if err != nil {
 		return nil, err
+	}
+	if rt := ir.TypeOf(right); rt != lt {
+		if right, _, err = implicitConvert(sc, right, rt, inner, e.Line); err != nil {
+			return nil, err
+		}
 	}
 	rt := ir.TypeOf(right)
 	switch rt {

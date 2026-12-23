@@ -40,6 +40,7 @@ func analyze(prog *ast.Program, noFlowChecks bool) (*ir.Program, error) {
 		return nil, err
 	}
 	collectArrayLenConsts(prog)
+	anyTypeResolved = false
 
 	// Вывод аргументов типа (generic_infer.go) - перезапуском анализа, пока
 	// анализ находит новые выводы.

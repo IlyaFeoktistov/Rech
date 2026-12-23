@@ -143,11 +143,10 @@ func pickOverload(sc *ctx, name string, candidates []funcSig, args []ast.Expr, l
 // ok=false - кандидат в принципе не годится (арность не совпадает с учётом
 // ParamDefaults - тот же minRequired, что и checkCallArgs, либо на позиции с
 // известным типом натуральный тип несовместим с параметром) - не участвует
-// в выборе. Числового приведения нет вообще нигде в языке (Целое НЕ
-// приводится к Действительное, isAssignable) - счёт не нуждается в
-// C#-подобной лестнице промоций, только "точное совпадение" (2 очка) /
-// "совместимо через isAssignable - сущность-подтип или сущность-интерфейс"
-// (1 очко) на каждой известной позиции.
+// в выборе. Очки на каждой известной позиции (conversionRank): точное
+// совпадение лучше подтипа/интерфейса, тот - лучше расширения числа внутри
+// семейства (целое -> целое, дробное -> дробное), тот - лучше целого в
+// дробное, и хуже всех - заворачивание в "Значение" (implicit_conversion.go).
 func scoreOverloadCandidate(sc *ctx, cand funcSig, argc int, natural []*ir.Type) (int, bool) {
 	if argc > len(cand.Params) {
 		return 0, false
@@ -165,15 +164,32 @@ func scoreOverloadCandidate(sc *ctx, cand funcSig, argc int, natural []*ir.Type)
 		if nt == nil {
 			continue
 		}
-		pt := cand.Params[i]
-		switch {
-		case *nt == pt:
-			score += 2
-		case isAssignable(sc.entities, sc.interfaces, *nt, pt):
-			score++
-		default:
+		rank, ok := conversionRank(sc, *nt, cand.Params[i])
+		if !ok {
 			return 0, false
 		}
+		score += rank
 	}
 	return score, true
+}
+
+// conversionRank - насколько хорошо аргумент типа from подходит параметру
+// to (больше - лучше); ok=false - не подходит вовсе.
+func conversionRank(sc *ctx, from, to ir.Type) (int, bool) {
+	switch {
+	case from == to:
+		return 4, true
+	case isAssignable(sc.entities, sc.interfaces, from, to):
+		return 3, true
+	case widensImplicitly(from, to):
+		_, _, fromInt := from.Kind.IntWidthSigned()
+		_, _, toInt := to.Kind.IntWidthSigned()
+		if fromInt == toInt {
+			return 2, true
+		}
+		return 1, true
+	case to == ir.TypeAny && from.Kind != ir.KindInterface:
+		return 0, true
+	}
+	return 0, false
 }

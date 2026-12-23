@@ -1560,7 +1560,7 @@ func (a *Analyzer) buildIR(prog *ast.Program) (*ir.Program, error) {
 		out.InterfaceImplementors = implementors
 		out.EntityInterfaces = entityInterfaces
 	}
-	out.UsesReflection = a.usesReflection
+	out.UsesReflection = a.usesReflection || anyTypeResolved
 	out.UsesDB = a.usesDB
 	out.DBBackends = a.dbBackends
 	out.DBRowTargets = a.dbRowTargets.order

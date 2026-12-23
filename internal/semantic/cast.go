@@ -306,38 +306,8 @@ func analyzeCastExpr(sc *ctx, e *ast.CastExpr) (ir.Expr, error) {
 		}
 		return nil, errAtLine(e.Line, CodeTypeMismatch, "нельзя привести %s к %s", from, to)
 	}
-	// Боксирование в "Значение" - разрешено для ЛЮБОГО from (примитив,
-	// сущность, структура), не только перечисленных в allowedCasts пар -
-	// иначе пришлось бы вручную выписывать пару на каждый существующий и
-	// будущий тип программы. Разбоксирование - отдельная конструкция
-	// "значение как Тип" (analyzeAsExpr), не эта функция.
-	//
-	// ИСКЛЮЧЕНИЕ - from.Kind == ir.KindInterface (значение статически
-	// типизировано интерфейсом): НЕ разрешено, в отличие от остальных.
-	// Боксирование другого направления (сущность -> "значение как
-	// ИмяИнтерфейса") работает - дескриптор боксированного
-	// значения ВСЕГДА принадлежит КОНКРЕТНОЙ сущности (см. её package doc в
-	// internal/backend/cbackend/reflect.go, ensureInterface), а на этапе
-	// компиляции здесь неизвестно, какая ИМЕННО сущность стоит за
-	// интерфейсно-типизированным выражением - у cbackend/interp попросту
-	// нет способа узнать это в рантайме без отдельного канала передачи
-	// runtime-типа (интерфейсное значение представлено голым "void *", без
-	// сопровождающего тега типа - см. ctx.receiverIsPointer, vtable.go).
-	// Обход - боксировать КОНКРЕТНОЕ значение до того, как оно попадёт в
-	// интерфейсно-типизированную переменную/параметр.
 	if to == ir.TypeAny {
-		if from.Kind == ir.KindInterface {
-			return nil, errAtLine(e.Line, CodeTypeMismatch, "нельзя боксировать в \"Значение\" интерфейсно-типизированное выражение (%s) - боксируйте конкретное значение до того, как оно станет %s", from, from)
-		}
-		if from.Kind == ir.KindNullable {
-			from = nullableInner(sc, from)
-		}
-
-		sc.a.markUsesReflection()
-		if from.Kind == ir.KindEntity {
-			sc.a.registerReflectTarget(from)
-		}
-		return &ir.CastExpr{Value: value, To: to}, nil
+		return boxAny(sc, value, e.Line)
 	}
 	if pointerCastAllowed(from, to) {
 		return &ir.CastExpr{Value: value, To: to}, nil
