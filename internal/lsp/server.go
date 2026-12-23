@@ -60,6 +60,7 @@ func (s *server) handleRequest(msg *Message) {
 				"definitionProvider":        true,
 				"implementationProvider":    true,
 				"referencesProvider":        true,
+				"renameProvider":            map[string]any{"prepareProvider": true},
 				"documentHighlightProvider": true,
 				"codeActionProvider":        true,
 				"codeLensProvider":          map[string]any{},
@@ -88,6 +89,10 @@ func (s *server) handleRequest(msg *Message) {
 		s.handleImplementation(msg)
 	case "textDocument/references":
 		s.handleReferences(msg)
+	case "textDocument/prepareRename":
+		s.handlePrepareRename(msg)
+	case "textDocument/rename":
+		s.handleRename(msg)
 	case "textDocument/documentHighlight":
 		s.handleDocumentHighlight(msg)
 	case "textDocument/willSaveWaitUntil":

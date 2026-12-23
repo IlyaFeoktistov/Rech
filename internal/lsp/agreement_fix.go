@@ -20,8 +20,10 @@ type agreementFix struct {
 }
 
 // agreementFixes - все рассогласованные модификаторы документа по порядку.
-func (d *doc) agreementFixes() []agreementFix {
-	toks := d.tokens
+func (d *doc) agreementFixes() []agreementFix { return agreementFixesIn(d.tokens) }
+
+// agreementFixesIn - рассогласованные модификаторы в потоке токенов toks.
+func agreementFixesIn(toks []lexer.Token) []agreementFix {
 	var out []agreementFix
 	check := func(mod lexer.Token, typeName string) {
 		if want, ok := parser.ModifierFormFor(mod, typeName); ok && want != mod.Value {
