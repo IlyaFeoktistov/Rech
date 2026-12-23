@@ -9,6 +9,7 @@ import (
 	"github.com/IlyaFeoktistov/Rech/internal/builtins"
 	"github.com/IlyaFeoktistov/Rech/internal/diagnostics"
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
+	"github.com/IlyaFeoktistov/Rech/internal/rtmsg"
 	"github.com/IlyaFeoktistov/Rech/internal/typename"
 )
 
@@ -316,6 +317,7 @@ var httpRequestFields = []ir.Field{
 	{Name: "путь", Type: ir.TypeString, Default: &ir.StringLiteral{Value: "/"}},
 	{Name: "заголовки", Type: ir.TypeString, Default: &ir.StringLiteral{Value: ""}},
 	{Name: "тело", Type: ir.TypeString, Default: &ir.StringLiteral{Value: ""}},
+	{Name: "таймаут_мс", Type: ir.TypeInt, Default: &ir.IntLiteral{Value: rtmsg.HTTPDefaultTimeoutMs}},
 }
 
 var httpResponseFields = []ir.Field{
@@ -343,6 +345,7 @@ var httpRequestDefaults = []ast.Expr{
 	&ast.StringLiteral{Value: "/"},   // путь
 	&ast.StringLiteral{Value: ""},    // заголовки
 	&ast.StringLiteral{Value: ""},    // тело
+	&ast.IntLiteral{Value: rtmsg.HTTPDefaultTimeoutMs}, // таймаут_мс
 }
 
 var httpResponseDefaults = []ast.Expr{

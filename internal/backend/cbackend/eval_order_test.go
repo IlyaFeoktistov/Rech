@@ -94,9 +94,9 @@ func TestGeneratedProgramEvaluatesReceiverOnce(t *testing.T) {
 	}
 }
 
-// runGeneratedC - собирает и запускает сгенерированный C, возвращает вывод
-// без пробелов по краям.
-func runGeneratedC(t *testing.T, src string) string {
+// runGeneratedC - собирает и запускает сгенерированный C (libs -
+// дополнительные флаги линковки), возвращает вывод без пробелов по краям.
+func runGeneratedC(t *testing.T, src string, libs ...string) string {
 	t.Helper()
 	ccPath := findTestCCompiler(t)
 	dir := t.TempDir()
@@ -105,7 +105,8 @@ func runGeneratedC(t *testing.T, src string) string {
 		t.Fatal(err)
 	}
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), пути - файлы этого теста.
-	if msg, err := exec.Command(ccPath, cPath, "-o", binPath, "-lgc", "-lm").CombinedOutput(); err != nil {
+	args := append([]string{cPath, "-o", binPath, "-lgc", "-lm"}, libs...)
+	if msg, err := exec.Command(ccPath, args...).CombinedOutput(); err != nil {
 		t.Fatalf("не собирается: %v\n%s", err, msg)
 	}
 	// #nosec G204 -- binPath только что собран этим тестом.

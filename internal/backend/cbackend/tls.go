@@ -263,8 +263,8 @@ var tlsListenSecureCode = fmt.Sprintf(`static rech_socket_t rech_listen_tcp_secu
 // серверы за виртуальным хостингом по имени (CDN) без него отвечают
 // "handshake failure". SSL_VERIFY_PEER проверяет цепочку до доверенного
 // корня, SSL_set1_host - совпадение имени хоста в сертификате (RFC 6125).
-var tlsConnectCode = fmt.Sprintf(`static rech_socket_t rech_connect_tcp_tls(const char *host, long long port) {
-    rech_socket_t s = rech_connect_tcp(host, port);
+var tlsConnectCode = fmt.Sprintf(`static rech_socket_t rech_connect_tcp_tls(const char *host, long long port, long long timeout_ms) {
+    rech_socket_t s = rech_connect_tcp_timeout(host, port, timeout_ms);
     SSL_CTX *ctx = rech_tls_client_ctx();
     if (ctx == NULL) {
         rech_error_as(RECH_ERR_NETWORK, "%[1]s");
@@ -276,8 +276,10 @@ var tlsConnectCode = fmt.Sprintf(`static rech_socket_t rech_connect_tcp_tls(cons
     SSL_set_tlsext_host_name(ssl, host);
     SSL_set1_host(ssl, host);
     SSL_set_fd(ssl, (int)s);
+    rech_socket_clear_error();
     if (SSL_connect(ssl) <= 0) {
-        const char *msg = rech_tls_verify_message(SSL_get_verify_result(ssl));
+        long verify = SSL_get_verify_result(ssl);
+        const char *msg = verify == X509_V_OK && rech_socket_timed_out() ? "%[2]s" : rech_tls_verify_message(verify);
         SSL_free(ssl);
 #ifdef _WIN32
         closesocket(s);
@@ -289,7 +291,7 @@ var tlsConnectCode = fmt.Sprintf(`static rech_socket_t rech_connect_tcp_tls(cons
     rech_tls_register(s, NULL, ssl);
     return s;
 }
-`, rtmsg.TLSClientHandshakeFailed)
+`, rtmsg.TLSClientHandshakeFailed, rtmsg.HTTPTimedOut)
 
 // tlsTrustCode - общий на программу клиентский SSL_CTX с доверенными
 // корневыми сертификатами машины, на которой программа запущена (не той,
@@ -391,4 +393,4 @@ var tlsVerifyMessageCode = fmt.Sprintf(`static const char *rech_tls_verify_messa
 // программы, использующей "слушать_tcp_защищённо" ИЛИ "запрос" (HTTP-
 // клиент теперь тоже TLS-осведомлён, см. package doc tlsConnectCode) - см.
 // package doc выше.
-var socketHelpersTLS = socketTypeAndConnectCode + tlsRegistryCode + tlsSocketOpsCode + tlsListenSecureCode + tlsTrustCode + tlsVerifyMessageCode + tlsConnectCode
+var socketHelpersTLS = socketTypeAndConnectCode + tlsRegistryCode + tlsSocketOpsCode + tlsListenSecureCode + tlsTrustCode + tlsVerifyMessageCode + httpTimeoutCode + tlsConnectCode

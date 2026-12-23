@@ -630,6 +630,7 @@ func (in *Interp) httpRequest(req Value) Value {
 	f := req.Obj.fields
 	method, host, path, headers, body := f["метод"].S, f["адрес"].S, f["путь"].S, f["заголовки"].S, f["тело"].S
 	port := f["порт"].I
+	timeout := time.Duration(f["таймаут_мс"].I) * time.Millisecond
 
 	// "https://"/"http://" в начале "адреса" - тем же принципом, что и
 	// cbackend.rech_http_request (см. её package doc) - обе схемы
@@ -652,16 +653,18 @@ func (in *Interp) httpRequest(req Value) Value {
 		// "голого" TCP-соединения, которое нужно было бы регистрировать в
 		// каком-то реестре, как в cbackend, tlsConnectCode) - ServerName
 		// для проверки сертификата берётся из host (SNI).
-		conn, err = tls.Dial("tcp", addr, &tls.Config{ServerName: host})
+		dialer := &tls.Dialer{NetDialer: &net.Dialer{Timeout: timeout}, Config: &tls.Config{ServerName: host}}
+		conn, err = dialer.Dial("tcp", addr)
 		if err != nil {
 			throwRuntimeError(rtmsg.ErrorNetwork, "%s", tlsDialMessage(err))
 		}
 	} else {
-		conn, err = net.Dial("tcp", addr)
+		conn, err = (&net.Dialer{Timeout: timeout}).Dial("tcp", addr)
 		if err != nil {
-			throwRuntimeError(rtmsg.ErrorNetwork, "%s", rtmsg.SocketConnectFailed)
+			throwRuntimeError(rtmsg.ErrorNetwork, "%s", dialMessage(err))
 		}
 	}
+	conn = &idleTimeoutConn{Conn: conn, timeout: timeout}
 	defer conn.Close()
 
 	hdrSep := ""
@@ -671,11 +674,11 @@ func (in *Interp) httpRequest(req Value) Value {
 	head := fmt.Sprintf("%s %s HTTP/1.1\r\nHost: %s\r\n%s%sConnection: close\r\nContent-Length: %d\r\n\r\n",
 		method, path, host, headers, hdrSep, len(body))
 	if _, err := io.WriteString(conn, head+body); err != nil {
-		throwRuntimeError(rtmsg.ErrorNetwork, "%s", rtmsg.SocketSendFailed)
+		throwRuntimeError(rtmsg.ErrorNetwork, "%s", timeoutOr(err, rtmsg.SocketSendFailed))
 	}
 	raw, err := io.ReadAll(conn)
 	if err != nil {
-		throwRuntimeError(rtmsg.ErrorNetwork, "%s", rtmsg.HTTPRecvFailed)
+		throwRuntimeError(rtmsg.ErrorNetwork, "%s", timeoutOr(err, rtmsg.HTTPRecvFailed))
 	}
 	rawS := string(raw)
 

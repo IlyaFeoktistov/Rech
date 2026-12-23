@@ -1988,10 +1988,11 @@ var httpHelpers = fmt.Sprintf(`static char *rech_recv_until_close(rech_socket_t 
             cap *= 2;
             buf = realloc(buf, cap);
         }
+        rech_socket_clear_error();
         long long n = rech_socket_read_raw(s, buf + len, (long long)(cap - len - 1));
         if (n < 0) {
             free(buf);
-            rech_error_as(RECH_ERR_NETWORK, "%[10]s");
+            rech_error_as(RECH_ERR_NETWORK, rech_socket_timed_out() ? "%[12]s" : "%[10]s");
         }
         if (n == 0) {
             break;
@@ -2023,7 +2024,7 @@ static %[7]s rech_http_request(%[8]s req) {
     } else if (strncmp(host, http_prefix, sizeof(http_prefix) - 1) == 0) {
         host += sizeof(http_prefix) - 1;
     }
-    rech_socket_t s = is_https ? rech_connect_tcp_tls(host, req.%[5]s) : rech_connect_tcp(host, req.%[5]s);
+    rech_socket_t s = is_https ? rech_connect_tcp_tls(host, req.%[5]s, req.%[11]s) : rech_connect_tcp_timeout(host, req.%[5]s, req.%[11]s);
     size_t body_len = strlen(req.%[6]s);
     const char *hdr_sep = req.%[4]s[0] ? "\r\n" : "";
     int need = snprintf(NULL, 0, "%%s %%s HTTP/1.1\r\nHost: %%s\r\n%%s%%sConnection: close\r\nContent-Length: %%lld\r\n\r\n",
@@ -2073,4 +2074,4 @@ static %[7]s rech_http_request(%[8]s req) {
 }
 `, mangleField("метод"), mangleField("путь"), mangleField("адрес"), mangleField("заголовки"),
 	mangleField("порт"), mangleField("тело"), mangleType("Ответ"), mangleType("Запрос"),
-	mangleField("код"), rtmsg.HTTPRecvFailed)
+	mangleField("код"), rtmsg.HTTPRecvFailed, mangleField("таймаут_мс"), rtmsg.HTTPTimedOut)

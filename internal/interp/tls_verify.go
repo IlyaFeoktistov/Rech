@@ -26,5 +26,8 @@ func tlsDialMessage(err error) string {
 	case errors.As(err, &invalid), errors.As(err, &verify):
 		return rtmsg.TLSClientCertFailed(rtmsg.TLSCertInvalid)
 	}
+	if isTimeout(err) {
+		return rtmsg.HTTPTimedOut
+	}
 	return rtmsg.TLSClientHandshakeFailed
 }

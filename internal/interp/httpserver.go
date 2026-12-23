@@ -275,7 +275,7 @@ func (in *Interp) acceptHTTPRequest(conn net.Conn) Value {
 
 	return Value{Type: ir.EntityType("Запрос"), Obj: &entityObj{typeName: "Запрос", fields: map[string]Value{
 		"метод": stringValue(method), "адрес": stringValue(""), "порт": intValue(0),
-		"путь": stringValue(path), "заголовки": stringValue(headers), "тело": stringValue(body),
+		"путь": stringValue(path), "заголовки": stringValue(headers), "тело": stringValue(body), "таймаут_мс": intValue(0),
 	}}}
 }
 

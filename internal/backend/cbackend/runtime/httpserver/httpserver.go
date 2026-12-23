@@ -288,6 +288,7 @@ static %[7]s rech_http_accept_request(rech_socket_t s) {
     long long raw_len = 0;
     char *raw = rech_recv_http_request(s, &raw_len);
     %[7]s req;
+    memset(&req, 0, sizeof(req));
     req.%[3]s = rech_dup("");
     req.%[5]s = 0;
     req.%[6]s = rech_dup("");
