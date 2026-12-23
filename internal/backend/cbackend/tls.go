@@ -253,47 +253,23 @@ var tlsListenSecureCode = fmt.Sprintf(`static rech_socket_t rech_listen_tcp_secu
 }
 `, rtmsg.TLSCertLoadFailed)
 
-// tlsConnectCode - "запрос" по адресу с "https://" (HTTP
-// highload пункт 5) - обычный rech_connect_tcp (TCP-часть, TLS тут ни при
-// чём) + клиентское TLS-рукопожатие поверх уже установленного соединения,
-// зарегистрированное в том же реестре, что и серверные TLS-соединения
-// (rech_tls_register(s, NULL, ssl) - listen_ctx=NULL отличает клиентское
-// соединение от записи СЛУШАТЕЛЯ, ssl!=NULL - от обычного, не-TLS,
-// соединения) - rech_send/rech_socket_read_raw/rech_close_socket (выше в
-// этом файле) уже находят его через rech_tls_conn, ни единой правки им не
-// нужно. SSL_CTX_free(ctx) СРАЗУ после SSL_new(ctx) - не преждевременное
-// освобождение: SSL_new увеличивает счётчик ссылок ctx изнутри (обычный
-// приём OpenSSL для клиентского соединения, где CTX нужен только на
-// момент создания SSL - в отличие от серверного слушателя, чей CTX живёт,
-// пока жив сам слушатель, и хранится в реестре явно, tlsListenSecureCode
-// выше). TLS_client_method() - тот же современный минимум OpenSSL >=
-// 1.1.0, что и TLS_server_method() там же.
-//
-// SSL_set_tlsext_host_name(SNI) + SSL_CTX_set_verify/SSL_set1_host - НАЙДЕННЫЙ
-// и исправленный баг (аудит перед вынесением HTTP-клиента в библиотеку,
-// docs/ROADMAP.md): без SNI рукопожатие безусловно падает против любого
-// сервера за виртуальным хостингом по имени (Cloudflare и подобные CDN
-// отвечают generic "handshake failure" без него - воспроизведено на
-// example.com), а без проверки сертификата клиент принимал ЛЮБОЙ, даже
-// поддельный, сертификат (MITM). interp (internal/interp/builtins.go,
-// httpRequest) уже делал оба правильно через tls.Config{ServerName: host} -
-// это расхождение между backend'ами, не сознательное решение "TLS проще
-// без проверки". SSL_CTX_set_default_verify_paths - системное хранилище
-// доверенных корневых сертификатов ОС (тот же источник доверия, что и у
-// большинства HTTP-клиентов ОС), не собственный bundle. SSL_set1_host
-// сверяет имя хоста из сертификата с фактическим "host" (RFC 6125) -
-// SSL_VERIFY_PEER один недостаточен, он проверяет только цепочку до
-// доверенного корня, не совпадение имени.
+// tlsConnectCode - "запрос" по адресу с "https://": обычный
+// rech_connect_tcp + клиентское TLS-рукопожатие поверх него, соединение
+// регистрируется в том же реестре, что и серверные (rech_tls_register(s,
+// NULL, ssl) - listen_ctx=NULL отличает клиентское соединение от
+// слушателя), поэтому rech_send/rech_socket_read_raw/rech_close_socket
+// находят его через rech_tls_conn без изменений. SSL_CTX - общий на
+// программу (tlsTrustCode). SNI (SSL_set_tlsext_host_name) обязателен:
+// серверы за виртуальным хостингом по имени (CDN) без него отвечают
+// "handshake failure". SSL_VERIFY_PEER проверяет цепочку до доверенного
+// корня, SSL_set1_host - совпадение имени хоста в сертификате (RFC 6125).
 var tlsConnectCode = fmt.Sprintf(`static rech_socket_t rech_connect_tcp_tls(const char *host, long long port) {
     rech_socket_t s = rech_connect_tcp(host, port);
-    SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+    SSL_CTX *ctx = rech_tls_client_ctx();
     if (ctx == NULL) {
         rech_error_as(RECH_ERR_NETWORK, "%[1]s");
     }
-    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
-    SSL_CTX_set_default_verify_paths(ctx);
     SSL *ssl = SSL_new(ctx);
-    SSL_CTX_free(ctx);
     if (ssl == NULL) {
         rech_error_as(RECH_ERR_NETWORK, "%[1]s");
     }
@@ -301,21 +277,118 @@ var tlsConnectCode = fmt.Sprintf(`static rech_socket_t rech_connect_tcp_tls(cons
     SSL_set1_host(ssl, host);
     SSL_set_fd(ssl, (int)s);
     if (SSL_connect(ssl) <= 0) {
+        const char *msg = rech_tls_verify_message(SSL_get_verify_result(ssl));
         SSL_free(ssl);
 #ifdef _WIN32
         closesocket(s);
 #else
         close(s);
 #endif
-        rech_error_as(RECH_ERR_NETWORK, "%[1]s");
+        rech_error_as(RECH_ERR_NETWORK, msg);
     }
     rech_tls_register(s, NULL, ssl);
     return s;
 }
 `, rtmsg.TLSClientHandshakeFailed)
 
+// tlsTrustCode - общий на программу клиентский SSL_CTX с доверенными
+// корневыми сертификатами машины, на которой программа запущена (не той,
+// где собрана): SSL_CTX_set_default_verify_paths - SSL_CERT_FILE/
+// SSL_CERT_DIR и каталог, заданный при сборке OpenSSL; на Windows его нет
+// вовсе (MinGW-сборка OpenSSL смотрит в свой каталог установки) - корни
+// берутся из системного хранилища "ROOT"; на остальных системах, если
+// SSL_CERT_FILE не задан, - первый существующий пакет сертификатов из
+// известных расположений дистрибутивов (тот же список, что у crypto/x509
+// Go). Создаётся при первом https-запросе под RECH_TLS_LOCK.
+const tlsTrustCode = `#ifdef _WIN32
+#include <wincrypt.h>
+static void rech_tls_add_system_roots(SSL_CTX *ctx) {
+    HCERTSTORE store = CertOpenSystemStoreW(0, L"ROOT");
+    if (store == NULL) {
+        return;
+    }
+    X509_STORE *trust = SSL_CTX_get_cert_store(ctx);
+    PCCERT_CONTEXT c = NULL;
+    while ((c = CertEnumCertificatesInStore(store, c)) != NULL) {
+        const unsigned char *der = c->pbCertEncoded;
+        X509 *x = d2i_X509(NULL, &der, (long)c->cbCertEncoded);
+        if (x != NULL) {
+            X509_STORE_add_cert(trust, x);
+            X509_free(x);
+        }
+    }
+    CertCloseStore(store, 0);
+}
+#else
+static const char *const rech_tls_bundle_paths[] = {
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+    "/etc/pki/tls/cacert.pem",
+    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+    "/etc/ssl/cert.pem",
+    NULL,
+};
+static void rech_tls_add_system_roots(SSL_CTX *ctx) {
+    if (getenv("SSL_CERT_FILE") != NULL) {
+        return;
+    }
+    for (int i = 0; rech_tls_bundle_paths[i] != NULL; i++) {
+        if (access(rech_tls_bundle_paths[i], R_OK) == 0 &&
+            SSL_CTX_load_verify_locations(ctx, rech_tls_bundle_paths[i], NULL) == 1) {
+            return;
+        }
+    }
+}
+#endif
+
+static SSL_CTX *rech_tls_client_ctx_cached = NULL;
+static SSL_CTX *rech_tls_client_ctx(void) {
+    RECH_TLS_LOCK();
+    if (rech_tls_client_ctx_cached == NULL) {
+        SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+        if (ctx != NULL) {
+            SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
+            SSL_CTX_set_default_verify_paths(ctx);
+            rech_tls_add_system_roots(ctx);
+            rech_tls_client_ctx_cached = ctx;
+        }
+    }
+    SSL_CTX *ctx = rech_tls_client_ctx_cached;
+    RECH_TLS_UNLOCK();
+    return ctx;
+}
+`
+
+// tlsVerifyMessageCode - текст ошибки рукопожатия по результату проверки
+// сертификата (X509_V_OK - сбой не в сертификате).
+var tlsVerifyMessageCode = fmt.Sprintf(`static const char *rech_tls_verify_message(long result) {
+    switch (result) {
+    case X509_V_OK:
+        return "%[1]s";
+    case X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT:
+    case X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN:
+    case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT:
+    case X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY:
+    case X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE:
+        return "%[2]s";
+    case X509_V_ERR_CERT_HAS_EXPIRED:
+    case X509_V_ERR_CERT_NOT_YET_VALID:
+        return "%[3]s";
+    case X509_V_ERR_HOSTNAME_MISMATCH:
+        return "%[4]s";
+    default:
+        return "%[5]s";
+    }
+}
+`, rtmsg.TLSClientHandshakeFailed,
+	rtmsg.TLSClientCertFailed(rtmsg.TLSCertUntrusted),
+	rtmsg.TLSClientCertFailed(rtmsg.TLSCertExpired),
+	rtmsg.TLSClientCertFailed(rtmsg.TLSCertWrongHost),
+	rtmsg.TLSClientCertFailed(rtmsg.TLSCertInvalid))
+
 // socketHelpersTLS - вариант socketHelpers (builtins_shared.go) для
 // программы, использующей "слушать_tcp_защищённо" ИЛИ "запрос" (HTTP-
 // клиент теперь тоже TLS-осведомлён, см. package doc tlsConnectCode) - см.
 // package doc выше.
-var socketHelpersTLS = socketTypeAndConnectCode + tlsRegistryCode + tlsSocketOpsCode + tlsListenSecureCode + tlsConnectCode
+var socketHelpersTLS = socketTypeAndConnectCode + tlsRegistryCode + tlsSocketOpsCode + tlsListenSecureCode + tlsTrustCode + tlsVerifyMessageCode + tlsConnectCode

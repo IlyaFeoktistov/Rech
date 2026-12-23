@@ -654,7 +654,7 @@ func (in *Interp) httpRequest(req Value) Value {
 		// для проверки сертификата берётся из host (SNI).
 		conn, err = tls.Dial("tcp", addr, &tls.Config{ServerName: host})
 		if err != nil {
-			throwRuntimeError(rtmsg.ErrorNetwork, "%s", rtmsg.TLSClientHandshakeFailed)
+			throwRuntimeError(rtmsg.ErrorNetwork, "%s", tlsDialMessage(err))
 		}
 	} else {
 		conn, err = net.Dial("tcp", addr)

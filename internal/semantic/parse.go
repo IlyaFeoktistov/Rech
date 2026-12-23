@@ -44,7 +44,7 @@ func analyzeParseExpr(sc *ctx, e *ast.ParseExpr) (ir.Expr, error) {
 	if err != nil {
 		return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: e.Line}, "\"разобрать %s ... как\"", e.Format)
 	}
-	if err := structCompatible(sc.entities, target, nil, e.Format); err != nil {
+	if err := structCompatible(sc.entities, target, nil, e.Format, true); err != nil {
 		return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: e.Line}, "\"разобрать %s\" в %s", e.Format, target)
 	}
 	switch e.Format {
@@ -85,7 +85,7 @@ func analyzeSerializeExpr(sc *ctx, e *ast.SerializeExpr) (ir.Expr, error) {
 	// maybeUnwrapNarrowed везде.
 	value = maybeUnwrapNarrowed(sc, value)
 	t := ir.TypeOf(value)
-	if err := structCompatible(sc.entities, t, nil, e.Format); err != nil {
+	if err := structCompatible(sc.entities, t, nil, e.Format, false); err != nil {
 		return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: e.Line}, "\"сериализовать %s\" для %s", e.Format, t)
 	}
 	switch e.Format {
@@ -100,7 +100,9 @@ func analyzeSerializeExpr(sc *ctx, e *ast.SerializeExpr) (ir.Expr, error) {
 }
 
 // structCompatible проверяет, что t можно заполнить из значения формата
-// format (JSON/XML) или сериализовать в него: примитив из ограниченного
+// format (JSON/XML) или сериализовать в него (parsing - разбор: тогда
+// сущность с собственным конструктором не годится, поля заполняются
+// напрямую; сериализация поля только читает): примитив из ограниченного
 // набора (Целое/Дробное/Действительное/Строка/Логическое - ни JSON, ни XML
 // не различают целое/дробное число отдельным синтаксисом, проверка "целое
 // ли число на самом деле" происходит во время исполнения), Список<T> с
@@ -124,7 +126,7 @@ func analyzeSerializeExpr(sc *ctx, e *ast.SerializeExpr) (ir.Expr, error) {
 // ): и JSON, и XML - деревья конечной глубины, для
 // самоссылающегося типа без nullable-поля нет корректного способа
 // сериализовать его конечным текстом.
-func structCompatible(entities map[string]entitySig, t ir.Type, seen map[string]bool, format string) error {
+func structCompatible(entities map[string]entitySig, t ir.Type, seen map[string]bool, format string, parsing bool) error {
 	switch t.Kind {
 	case ir.KindInt, ir.KindFloat32, ir.KindFloat, ir.KindString, ir.KindBool, ir.KindDecimal:
 		return nil
@@ -134,12 +136,12 @@ func structCompatible(entities map[string]entitySig, t ir.Type, seen map[string]
 			return errNoPos(CodeNameResolution, "тип %s не найден", t)
 		}
 		if sig.IsList {
-			return structCompatible(entities, sig.ElemType, seen, format)
+			return structCompatible(entities, sig.ElemType, seen, format, parsing)
 		}
 		if sig.IsDict || sig.IsExternOpaque || sig.IsExternStruct {
 			return errNoPos(CodeBuiltinTarget, "%s не поддержан как цель разбора %s (только примитивы, сущности/структуры и Список<T>)", t, format)
 		}
-		if sig.HasCtor {
+		if sig.HasCtor && parsing {
 			return errNoPos(CodeBuiltinTarget, "%s не поддержан как цель разбора %s: у сущности есть собственный \"конструктор(...)\" - разбор заполняет поля напрямую, а не вызывает пользовательский конструктор с неизвестным ему набором аргументов", t, format)
 		}
 		if seen[t.Entity] {
@@ -166,7 +168,7 @@ func structCompatible(entities map[string]entitySig, t ir.Type, seen map[string]
 		}
 		next[t.Entity] = true
 		for i, ft := range sig.FieldTypes {
-			if err := structCompatible(entities, ft, next, format); err != nil {
+			if err := structCompatible(entities, ft, next, format, parsing); err != nil {
 				return diagnostics.Wrap(err, "поле %q", sig.FieldNames[i])
 			}
 		}

@@ -230,7 +230,10 @@ func TestParseTestArgs(t *testing.T) {
 	if _, j, _ := parseTestArgs([]string{"тесты"}); j < 1 {
 		t.Fatalf("по умолчанию - число ядер, получено %d", j)
 	}
-	for _, bad := range [][]string{{"-j", "0", "т"}, {"-j"}, {}, {"а", "б"}} {
+	if p, _, err := parseTestArgs(nil); err != nil || p != "." {
+		t.Fatalf("без пути - текущий каталог, получено %q %v", p, err)
+	}
+	for _, bad := range [][]string{{"-j", "0", "т"}, {"-j"}, {"а", "б"}} {
 		if _, _, err := parseTestArgs(bad); err == nil {
 			t.Errorf("%q: ожидалась ошибка", bad)
 		}

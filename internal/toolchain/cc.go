@@ -85,6 +85,7 @@ var AutoLinkLibs = []AutoLinkLib{
 	{Flags: []string{"-lpq"}, Marker: "PQconnectdb(", Purpose: "БД PostgreSQL"},
 	{Flags: []string{"-lmysqlclient"}, Marker: "mysql_init(", Purpose: "БД MySQL"},
 	{Flags: []string{"-lssl", "-lcrypto"}, Marker: "#include <openssl/ssl.h>", Purpose: "TLS (слушать_tcp_защищённо, https, grpcs)"},
+	{Flags: []string{"-lcrypt32"}, Marker: "CertOpenSystemStoreW(", OS: "windows", Purpose: "Windows: системное хранилище доверенных сертификатов для https"},
 	{Flags: []string{"-lcrypto"}, Marker: "#include <openssl/evp.h>", Purpose: "шифрование, хеши, подписи без TLS"},
 	{Flags: []string{"-lnghttp2"}, Marker: "#include <nghttp2/nghttp2.h>", Purpose: "HTTP/2 и gRPC"},
 	{Flags: []string{"-lz"}, Marker: "#include <zlib.h>", Purpose: "gzip-сжатие gRPC-сообщений"},

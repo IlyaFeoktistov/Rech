@@ -205,6 +205,9 @@ func exceptionRuntimeCode(ctx *irGenCtx) string {
 	fmt.Fprintf(&sb, "static void %s(void *exc, const char *type_name) {\n", throwFunc)
 	fmt.Fprintf(&sb, "    %s *f = %s;\n", catchFrameType, catchTopVar)
 	sb.WriteString("    if (f == NULL) {\n")
+	// Уже напечатанное программой выходит раньше сообщения об ошибке, даже
+	// когда stdout - канал или файл (там он буферизован целиком).
+	sb.WriteString("        fflush(stdout);\n")
 	fmt.Fprintf(&sb, "        if (%s) {\n", isPanicExpr(ctx, "exc"))
 	fmt.Fprintf(&sb, "            fprintf(stderr, \"%s%%s\\n\", %s);\n", escapeCString(rtmsg.PanicPrefix), panicMsg)
 	sb.WriteString("        } else {\n")

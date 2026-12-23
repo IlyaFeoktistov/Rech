@@ -1,0 +1,5 @@
+*
+!*.rech
+!*.out
+!*.go
+!.gitignore

@@ -926,6 +926,7 @@ const Template = `проект:
   #   -lpq                БД PostgreSQL
   #   -lmysqlclient       БД MySQL
   #   -lssl -lcrypto      TLS (слушать_tcp_защищённо, https, grpcs)
+  #   -lcrypt32           Windows: системное хранилище сертификатов для https
   #   -lcrypto            шифрование, хеши, подписи без TLS
   #   -lnghttp2           HTTP/2 и gRPC
   #   -lz                 gzip-сжатие gRPC-сообщений

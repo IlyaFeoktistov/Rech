@@ -47,7 +47,7 @@ func analyzeProtobufParseExpr(sc *ctx, e *ast.ParseExpr, source ir.Expr) (ir.Exp
 	if err != nil {
 		return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: e.Line}, "\"разобрать %s ... как\"", protobufFormat)
 	}
-	if err := protobufTopLevelMessage(sc.entities, target); err != nil {
+	if err := protobufTopLevelMessage(sc.entities, target, true); err != nil {
 		return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: e.Line}, "\"разобрать %s\" в %s", protobufFormat, target)
 	}
 	if err := registerByteListTypeOnCall(sc.entities, sc.methods, sc.aliases, sc.interfaces, sc.enums); err != nil {
@@ -62,7 +62,7 @@ func analyzeProtobufParseExpr(sc *ctx, e *ast.ParseExpr, source ir.Expr) (ir.Exp
 func analyzeProtobufSerializeExpr(sc *ctx, value ir.Expr, line int) (ir.Expr, error) {
 	value = maybeUnwrapNarrowed(sc, value)
 	t := ir.TypeOf(value)
-	if err := protobufTopLevelMessage(sc.entities, t); err != nil {
+	if err := protobufTopLevelMessage(sc.entities, t, false); err != nil {
 		return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: line}, "\"сериализовать %s\" для %s", protobufFormat, t)
 	}
 	if err := registerByteListTypeOnCall(sc.entities, sc.methods, sc.aliases, sc.interfaces, sc.enums); err != nil {
@@ -90,14 +90,14 @@ func requireByteListType(t ir.Type, line int, what string) error {
 // отличие от JSON/XML/YAML (structCompatible выше), которые допускают любой
 // из трёх на верхнем уровне. Внутри сообщения (полем) примитив/Список<T>/
 // вложенное сообщение/Список<Байт> - как обычно, через protobufCompatible.
-func protobufTopLevelMessage(entities map[string]entitySig, t ir.Type) error {
+func protobufTopLevelMessage(entities map[string]entitySig, t ir.Type, parsing bool) error {
 	if t.Kind != ir.KindEntity || t.Entity == byteListType {
 		return errNoPos(CodeBuiltinTarget, "%s не поддержан как верхний уровень %s (protobuf message - только сущность/структура, не примитив и не голый список)", t, protobufFormat)
 	}
 	if sig, ok := entities[t.Entity]; ok && sig.IsList {
 		return errNoPos(CodeBuiltinTarget, "%s не поддержан как верхний уровень %s (protobuf message - только сущность/структура, не голый список - оберните его полем сообщения)", t, protobufFormat)
 	}
-	return protobufCompatible(entities, t, nil)
+	return protobufCompatible(entities, t, nil, parsing)
 }
 
 // protobufCompatible - аналог structCompatible (parse.go) для формата
@@ -110,7 +110,7 @@ func protobufTopLevelMessage(entities map[string]entitySig, t ir.Type) error {
 // обёртки, которую эта реализация не генерирует), либо сущность/структура
 // (protobuf message) - ВСЕ поля которой (включая унаследованные) несут
 // обязательный тег "protobuf:<номер>" с попарно различными номерами.
-func protobufCompatible(entities map[string]entitySig, t ir.Type, seen map[string]bool) error {
+func protobufCompatible(entities map[string]entitySig, t ir.Type, seen map[string]bool, parsing bool) error {
 	switch t.Kind {
 	case ir.KindInt, ir.KindFloat32, ir.KindFloat, ir.KindString, ir.KindBool:
 		return nil
@@ -128,12 +128,12 @@ func protobufCompatible(entities map[string]entitySig, t ir.Type, seen map[strin
 					return errNoPos(CodeBuiltinTarget, "Список<Список<...>> не поддержан как цель %s (protobuf не выражает repeated-of-repeated без промежуточного message)", protobufFormat)
 				}
 			}
-			return protobufCompatible(entities, sig.ElemType, seen)
+			return protobufCompatible(entities, sig.ElemType, seen, parsing)
 		}
 		if sig.IsDict || sig.IsExternOpaque || sig.IsExternStruct {
 			return errNoPos(CodeBuiltinTarget, "%s не поддержан как цель %s (только примитивы, сущности/структуры и Список<T>)", t, protobufFormat)
 		}
-		if sig.HasCtor {
+		if sig.HasCtor && parsing {
 			return errNoPos(CodeBuiltinTarget, "%s не поддержан как цель %s: у сущности есть собственный \"конструктор(...)\" - разбор заполняет поля напрямую, а не вызывает пользовательский конструктор с неизвестным ему набором аргументов", t, protobufFormat)
 		}
 		if seen[t.Entity] {
@@ -148,7 +148,7 @@ func protobufCompatible(entities map[string]entitySig, t ir.Type, seen map[strin
 		}
 		next[t.Entity] = true
 		for i, ft := range sig.FieldTypes {
-			if err := protobufCompatible(entities, ft, next); err != nil {
+			if err := protobufCompatible(entities, ft, next, parsing); err != nil {
 				return diagnostics.Wrap(err, "поле %q", sig.FieldNames[i])
 			}
 		}

@@ -40,7 +40,8 @@ type testReport struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// parseTestArgs - "[-j N] <путь>"; jobs по умолчанию - число ядер.
+// parseTestArgs - "[-j N] [<путь>]"; путь по умолчанию - текущий каталог,
+// jobs - число ядер.
 func parseTestArgs(args []string) (path string, jobs int, err error) {
 	jobs = runtime.NumCPU()
 	for i := 0; i < len(args); i++ {
@@ -60,7 +61,7 @@ func parseTestArgs(args []string) (path string, jobs int, err error) {
 		}
 	}
 	if path == "" {
-		return "", 0, fmt.Errorf("не указан файл или каталог с тестами")
+		path = "."
 	}
 	return path, jobs, nil
 }
