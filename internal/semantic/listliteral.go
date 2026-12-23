@@ -38,6 +38,16 @@ func analyzeListLiteralExpr(sc *ctx, e *ast.ListLiteral, targetElem ir.Type, has
 			elems[i], types[i] = v, targetElem
 			continue
 		}
+		if ll, ok := raw.(*ast.ListLiteral); ok && hasTarget {
+			// Вложенный литерал получает тип элемента внешнего:
+			// "Список<Список<?Целое>> м = [[Ничто]]".
+			v, err := coerceExpr(sc, ll, targetElem)
+			if err != nil {
+				return nil, err
+			}
+			elems[i], types[i] = v, ir.TypeOf(v)
+			continue
+		}
 		v, vt, isSpread, err := analyzeListElem(sc, raw, e.Line)
 		if err != nil {
 			return nil, err
