@@ -109,14 +109,7 @@ const CoroutineRuntimeCode = `#ifndef _WIN32
 // объявлен вовсе в этом сценарии. В полном конвейере (ir_generator.go)
 // #ifndef молча пропускает переопределение - идентичное значение,
 // объявленное раньше.
-#ifndef RECH_THREAD_LOCAL
-#if defined(_WIN32)
-#define RECH_THREAD_LOCAL __declspec(thread)
-#else
-#define RECH_THREAD_LOCAL __thread
-#endif
-#endif
-
+` + ThreadLocalMacro + `
 typedef struct rech_coro {
     ucontext_t ctx;
     // resume_ctx - куда переключиться при уступке (rech_coro_yield/

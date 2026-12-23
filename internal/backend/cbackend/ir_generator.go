@@ -1554,7 +1554,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// (стек вызовов, эмитится всегда), и exceptionRuntimeCode (только при
 	// ctx.usesExceptions, см. exceptions.go) - раньше определялся только
 	// там, теперь общий для обоих потребителей.
-	sb.WriteString("#if defined(_WIN32)\n#define RECH_THREAD_LOCAL __declspec(thread)\n#else\n#define RECH_THREAD_LOCAL __thread\n#endif\n")
+	sb.WriteString(concurrency.ThreadLocalMacro)
 	sb.WriteString(traceHelperFor(ctx))
 	sb.WriteString("\n")
 	sb.WriteString(consoleInitHelper)

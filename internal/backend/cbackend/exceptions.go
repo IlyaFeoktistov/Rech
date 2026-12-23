@@ -160,7 +160,7 @@ func exceptionRuntimeCode(ctx *irGenCtx) string {
 	fmt.Fprintf(&sb, "} %s;\n", catchFrameType)
 	// rech_catch_top - per-поток (не общий на процесс): без этого
 	// "попытаться" в одном потоке ОС (шаг 15) видело бы/портило кадры
-	// другого - RECH_THREAD_LOCAL (__declspec(thread)/__thread, не C11
+	// другого - RECH_THREAD_LOCAL (concurrency.ThreadLocalMacro, не C11
 	// _Thread_local - не на всех тулчейнах, которые нужно поддерживать)
 	// определён безусловно в GenerateFromIR (нужен и rech_trace, trace.go,
 	// эмитится всегда). Тред-локальность не вредит и

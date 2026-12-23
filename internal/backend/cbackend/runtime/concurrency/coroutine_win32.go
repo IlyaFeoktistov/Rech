@@ -29,10 +29,7 @@ const CoroutineRuntimeWindowsCode = `#ifdef _WIN32
 
 #define RECH_CORO_STACK_SIZE (256 * 1024)
 
-#ifndef RECH_THREAD_LOCAL
-#define RECH_THREAD_LOCAL __declspec(thread)
-#endif
-
+` + ThreadLocalMacro + `
 typedef struct rech_coro_frame {
     char *sp;
     char *stack_hi;
