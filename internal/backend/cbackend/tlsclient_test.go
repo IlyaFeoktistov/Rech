@@ -37,7 +37,7 @@ func TestGenerateFromIRHTTPClientEmitsTLSConnect(t *testing.T) {
 	}
 	for _, want := range []string{
 		"#include <openssl/ssl.h>",
-		"static rech_socket_t rech_connect_tcp_tls(const char *host, long long port)",
+		"static rech_socket_t rech_connect_tcp_tls(const char *host, long long port, long long timeout_ms)",
 		"is_https = strncmp(req.",
 		"is_https ? rech_connect_tcp_tls(host,",
 	} {

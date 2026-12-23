@@ -310,6 +310,7 @@ func TestSignatureHelpShowsBuiltinRequestEntityDefaults(t *testing.T) {
 		`путь: Строка = "/"`,
 		`заголовки: Строка = ""`,
 		`тело: Строка = ""`,
+		"таймаут_мс: Целое = 120000",
 	}
 	if len(sig.ParamLabels) != len(want) {
 		t.Fatalf("ожидалось %d параметров, получено %+v", len(want), sig.ParamLabels)
