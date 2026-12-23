@@ -626,7 +626,10 @@ func (in *Interp) readLine() string {
 // (HTTP highload пункт 4, chunked.go) - раз io.ReadAll уже
 // дочитал весь чанкованный поток целиком (до закрытия соединения),
 // достаточно раскодировать его одним проходом (dechunk) уже после приёма.
-func (in *Interp) httpRequest(req Value) Value {
+// httpOpen - подключение (TLS по "https://") и отправка запроса req;
+// общая часть "запрос" и "запрос_потоком".
+func httpOpen(req Value) net.Conn {
+
 	f := req.Obj.fields
 	method, host, path, headers, body := f["метод"].S, f["адрес"].S, f["путь"].S, f["заголовки"].S, f["тело"].S
 	port := f["порт"].I
@@ -665,7 +668,6 @@ func (in *Interp) httpRequest(req Value) Value {
 		}
 	}
 	conn = &idleTimeoutConn{Conn: conn, timeout: timeout}
-	defer conn.Close()
 
 	hdrSep := ""
 	if headers != "" {
@@ -674,8 +676,15 @@ func (in *Interp) httpRequest(req Value) Value {
 	head := fmt.Sprintf("%s %s HTTP/1.1\r\nHost: %s\r\n%s%sConnection: close\r\nContent-Length: %d\r\n\r\n",
 		method, path, host, headers, hdrSep, len(body))
 	if _, err := io.WriteString(conn, head+body); err != nil {
+		conn.Close()
 		throwRuntimeError(rtmsg.ErrorNetwork, "%s", timeoutOr(err, rtmsg.SocketSendFailed))
 	}
+	return conn
+}
+
+func (in *Interp) httpRequest(req Value) Value {
+	conn := httpOpen(req)
+	defer conn.Close()
 	raw, err := io.ReadAll(conn)
 	if err != nil {
 		throwRuntimeError(rtmsg.ErrorNetwork, "%s", timeoutOr(err, rtmsg.HTTPRecvFailed))

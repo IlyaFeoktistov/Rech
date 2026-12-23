@@ -13,3 +13,10 @@ func TestGeneratedHTTPRequestTimeout(t *testing.T) {
 		t.Fatalf("получено %q", got)
 	}
 }
+
+func TestGeneratedHTTPRequestStream(t *testing.T) {
+	port := testprogs.StreamHTTPServer(t)
+	if got := runGeneratedC(t, generateFromSrc(t, testprogs.StreamProgram(port)), "-lssl", "-lcrypto"); got != testprogs.StreamProgramWant {
+		t.Fatalf("получено %q", got)
+	}
+}

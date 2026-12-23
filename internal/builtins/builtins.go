@@ -492,6 +492,7 @@ func ByName(name string) (Func, bool) {
 // пользовательской функции/внешней функции с этим именем).
 var ReservedFuncNames = map[string]bool{
 	"запрос":                        true,
+	"запрос_потоком":                true,
 	"время_как_дата":                true,
 	"дата_как_время":                true,
 	"дату_в_строку":                 true,

@@ -638,6 +638,7 @@ func (a *Analyzer) collectFuncSigs(prog *ast.Program) error {
 	registerHTTPEntityWithDefaults(a.entities, "Запрос", httpRequestFields, httpRequestDefaults)
 	registerHTTPEntityWithDefaults(a.entities, "Ответ", httpResponseFields, httpResponseDefaults)
 	funcs["запрос"] = funcSig{Params: []ir.Type{ir.EntityType("Запрос")}, ReturnType: ir.EntityType("Ответ"), HasReturn: true}
+	funcs[httpStreamFuncName] = funcSig{Params: []ir.Type{ir.EntityType("Запрос"), httpStreamCallable}, ReturnType: ir.EntityType("Ответ"), HasReturn: true}
 	registerHTTPServerFuncs(funcs)
 	registerStringSplitFunc(funcs)
 	registerRegexFunc(funcs)

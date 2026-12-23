@@ -392,3 +392,18 @@ func (a *Analyzer) ffiCallableInner(t ir.Type) ir.Type {
 	}
 	return t
 }
+
+// byRefIncDecAssign - "x++"/"x--" инструкцией у захваченной по ссылке
+// переменной как "x = x + 1"/"x = x - 1".
+func byRefIncDecAssign(e *ast.IncDecExpr) *ast.Assign {
+	op := "+"
+	if e.Op == "--" {
+		op = "-"
+	}
+	return &ast.Assign{Name: e.Name, Value: &ast.BinaryExpr{
+		Op:    op,
+		Left:  &ast.Identifier{Name: e.Name, Line: e.Line},
+		Right: &ast.IntLiteral{Value: 1, Line: e.Line},
+		Line:  e.Line,
+	}, Line: e.Line}
+}

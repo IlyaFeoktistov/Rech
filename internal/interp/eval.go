@@ -85,16 +85,16 @@ func (in *Interp) evalExpr(e ir.Expr, env *Env, cc *callCtx) (Value, error) {
 			}
 			args[i] = v
 		}
-		// "начать_транзакцию" - единственный builtin, которому может
-		// понадобиться пробросить НАСТОЯЩУЮ ошибку ("выбросить" внутри
+		// Встроенные функции с колбэком (callbackBuiltins) могут
+		// пробросить НАСТОЯЩУЮ ошибку ("выбросить" внутри
 		// колбэка - обычная error, не panic, docs internal/interp/
 		// exception.go) - evalBuiltinCall ниже возвращает только (Value,
 		// bool), без канала ошибки (ни один из остальных builtin'ов в нём
 		// не вызывает пользовательский код колбэком), поэтому обрабатывается
 		// отдельно, до него, тем же принципом сигнатуры (Value, error), что
 		// и у самого evalExpr.
-		if e.Callee == beginTransactionFuncName {
-			return in.dbBeginTransaction(args[0].DB, args[1], cc.dbg)
+		if call, ok := callbackBuiltins[e.Callee]; ok {
+			return call(in, args, cc.dbg)
 		}
 		if v, ok := in.evalBuiltinCall(e.Callee, args); ok {
 			return v, nil

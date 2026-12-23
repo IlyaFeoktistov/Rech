@@ -769,7 +769,12 @@ func analyzeCallExpr(sc *ctx, e *ast.CallExpr) (ir.Expr, error) {
 		// принять_сессию" (та ловится funcSigTouchesSocket, Сокет-параметр
 		// есть) - здесь найдено на чисто клиентской программе, ни разу не
 		// принимающей соединения.
-		if funcSigTouchesSocket(sig) || callee == "запрос" || callee == "новая_http2_сессия" || callee == "новая_grpcs_сессия" {
+		if callee == httpStreamFuncName {
+			if err := sc.a.registerCallable(httpStreamCallable); err != nil {
+				return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: e.Line}, "встроенная функция %q", callee)
+			}
+		}
+		if funcSigTouchesSocket(sig) || callee == "запрос" || callee == httpStreamFuncName || callee == "новая_http2_сессия" || callee == "новая_grpcs_сессия" {
 			if err := registerSocketNullableOnCall(sc.entities, sc.methods, sc.aliases, sc.interfaces, sc.enums); err != nil {
 				return nil, diagnostics.WrapAt(err, diagnostics.Position{File: currentFile, Line: e.Line}, "встроенная функция %q", callee)
 			}
@@ -1048,12 +1053,10 @@ func analyzeUnaryExpr(sc *ctx, e *ast.UnaryExpr) (ir.Expr, error) {
 
 // analyzeIncDecExpr - "имя++"/"имя--"/"++имя"/"--имя" - применимо только к
 // уже объявленной переменной типа Целое/Число, как и Assign (не к полю
-// сущности, не к результату вызова). Явно НЕ поддержано (осознанный срез,
-// не запрошено) - имя, захваченное лямбдой по ссылке (package doc
-// ir.CaptureVar): ir.IncDecExpr читает/пишет по ИМЕНИ напрямую (varRef/
-// env.get-set), не через Deref(Assign) - расширить его до работы через
-// указатель значило бы завести отдельный C-путь ради редкого сочетания
-// двух фич сразу, вместо ясной ошибки с очевидным обходом ("y = y + 1").
+// сущности, не к результату вызова). Имя, захваченное лямбдой по ссылке
+// (package doc ir.CaptureVar), - только инструкцией на своей строке
+// (byRefIncDecAssign): ir.IncDecExpr читает/пишет по имени напрямую, не
+// через указатель захвата.
 func analyzeIncDecExpr(sc *ctx, e *ast.IncDecExpr) (ir.Expr, error) {
 	typ, ok := sc.lookup(e.Name)
 	if !ok {
@@ -1067,11 +1070,7 @@ func analyzeIncDecExpr(sc *ctx, e *ast.IncDecExpr) (ir.Expr, error) {
 		return nil, errReadBeforeAssign(e.Name, e.Line)
 	}
 	if _, isByRef := sc.byRefPointerType(e.Name); isByRef {
-		baseOp := "+"
-		if e.Op == "--" {
-			baseOp = "-"
-		}
-		return nil, errAtLine(e.Line, CodeExprCheck, "%q захвачено по ссылке (\"&%s\" в списке захвата лямбды) - %q для таких переменных не поддержан, используйте \"%s = %s %s 1\"", e.Name, e.Name, e.Op, e.Name, e.Name, baseOp)
+		return nil, errAtLine(e.Line, CodeExprCheck, "%q захвачено по ссылке (\"&%s\" в списке захвата лямбды) - %q внутри выражения для таких переменных не поддержан, вынесите \"%s%s\" отдельной строкой", e.Name, e.Name, e.Op, e.Name, e.Op)
 	}
 	if sc.isConst(e.Name) {
 		return nil, errAtLine(e.Line, CodeExprCheck, "%q объявлено как \"константа\" - нельзя изменить (%s)", e.Name, e.Op)

@@ -14,3 +14,10 @@ func TestRunHTTPRequestTimeout(t *testing.T) {
 		t.Fatalf("получено %q", got)
 	}
 }
+
+func TestRunHTTPRequestStream(t *testing.T) {
+	port := testprogs.StreamHTTPServer(t)
+	if got := strings.TrimSpace(runSrc(t, testprogs.StreamProgram(port))); got != testprogs.StreamProgramWant {
+		t.Fatalf("получено %q", got)
+	}
+}

@@ -161,22 +161,34 @@ func TestAnalyzeLambdaCaptureDuplicateNameRejected(t *testing.T) {
 	}
 }
 
-// TestAnalyzeLambdaCaptureByRefIncDecRejected - "++"/"--" для переменной,
-// захваченной по ссылке - явно НЕ поддержано (см. package doc
-// analyzeIncDecExpr), не тихая порча значения.
-func TestAnalyzeLambdaCaptureByRefIncDecRejected(t *testing.T) {
-	_, err := AnalyzeSource(t, `
+// TestAnalyzeLambdaCaptureByRefIncDec - "у++" инструкцией у захваченной по
+// ссылке - запись через указатель захвата; внутри выражения - ошибка.
+func TestAnalyzeLambdaCaptureByRefIncDec(t *testing.T) {
+	if _, err := AnalyzeSource(t, `
 функция главная
 {
     переменная у = 1
     переменная ф = функция(): Пусто [&у]
     {
         у++
+        у--
+    }
+}
+`); err != nil {
+		t.Fatalf("инструкция у++: %v", err)
+	}
+	_, err := AnalyzeSource(t, `
+функция главная
+{
+    переменная у = 1
+    переменная ф = функция(): Пусто [&у]
+    {
+        Целое х = у++
     }
 }
 `)
-	if err == nil || !strings.Contains(err.Error(), "захвачено по ссылке") {
-		t.Fatalf("ожидалась ошибка про захват по ссылке, получено %v", err)
+	if err == nil || !strings.Contains(err.Error(), "внутри выражения") {
+		t.Fatalf("ожидалась ошибка про ++ внутри выражения, получено %v", err)
 	}
 }
 

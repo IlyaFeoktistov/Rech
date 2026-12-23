@@ -96,6 +96,8 @@ type builtinFlags struct {
 	// rech_send из socketHelpers, поэтому подразумевает usesSockets (и
 	// usesPanic - через них).
 	usesHTTP bool
+	// usesHTTPStream - "запрос_потоком" (http_stream.go), подразумевает usesHTTP.
+	usesHTTPStream bool
 	// usesHTTPServer - нужен ли rech_http_accept_request/rech_http_send_response
 	// (встроенные функции "принять_http"/"отправить_http_ответ" - минимальный
 	// HTTP-сервер поверх уже существующих сетевых примитивов, см.
@@ -814,6 +816,13 @@ func builtinCallCode(flags *builtinFlags, name string, args []string) (string, b
 		// см. package doc tls.go, tlsConnectCode (HTTP highload пункт 5).
 		flags.usesTLS = true
 		return fmt.Sprintf("rech_http_request(%s)", args[0]), true
+	case httpStreamFuncName:
+		flags.usesHTTP = true
+		flags.usesHTTPStream = true
+		flags.usesSockets = true
+		flags.usesPanic = true
+		flags.usesTLS = true
+		return fmt.Sprintf("rech_http_request_stream(%s, %s)", args[0], args[1]), true
 	case "принять_http":
 		flags.usesHTTPServer = true
 		flags.usesSockets = true
@@ -2004,7 +2013,7 @@ var httpHelpers = fmt.Sprintf(`static char *rech_recv_until_close(rech_socket_t 
     return buf;
 }
 
-static %[7]s rech_http_request(%[8]s req) {
+static rech_socket_t rech_http_open(%[8]s req) {
  // "https://" в начале "адреса" - TLS (HTTP highload
     // пункт 5); "http://" - тот же принцип для симметрии/явности, хотя
     // поведение и без него не меняется (обычное соединение) - обе схемы
@@ -2040,6 +2049,11 @@ static %[7]s rech_http_request(%[8]s req) {
     rech_send(s, full);
     free(full);
 
+    return s;
+}
+
+static %[7]s rech_http_request(%[8]s req) {
+    rech_socket_t s = rech_http_open(req);
     size_t raw_len = 0;
     char *raw = rech_recv_until_close(s, &raw_len);
     rech_close_socket(s);

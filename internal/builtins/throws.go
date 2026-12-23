@@ -33,6 +33,7 @@ var FuncThrows = map[string][]string{
 	"отправить_в":                {rtmsg.ErrorNetwork},
 	"слушать_tcp_защищённо":      {rtmsg.ErrorNetwork},
 	"запрос":                     {rtmsg.ErrorNetwork},
+	"запрос_потоком":             {rtmsg.ErrorNetwork},
 	"принять_http":               {rtmsg.ErrorNetwork},
 	"отправить_http_ответ":       {rtmsg.ErrorNetwork},
 	"принять_http_байты":         {rtmsg.ErrorNetwork},

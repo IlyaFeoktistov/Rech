@@ -582,6 +582,11 @@ func analyzeStmt(sc *ctx, s ast.Stmt) (ir.Stmt, error) {
 			}
 		}
 		if s.IncDec != nil {
+			if _, isByRef := sc.byRefPointerType(s.IncDec.Name); isByRef {
+				// "x++" на своей строке у захваченной по ссылке - то же, что
+				// "x = x + 1" (запись идёт через указатель захвата).
+				return analyzeStmt(sc, byRefIncDecAssign(s.IncDec))
+			}
 			incDec, err := analyzeIncDecExpr(sc, s.IncDec)
 			if err != nil {
 				return nil, err

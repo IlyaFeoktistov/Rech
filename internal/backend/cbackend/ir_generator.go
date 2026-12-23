@@ -1833,6 +1833,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// После typedefs - rech_http_request принимает/возвращает Запрос/
 	// Ответ по значению, их typedef должен быть уже виден.
 	appendCodeIf(&sb, ctx.usesHTTP, httpHelpers)
+	if ctx.usesHTTPStream {
+		sb.WriteString(httpStreamCode(ctx))
+	}
 	// После typedefs, тем же принципом, что и usesHTTP выше.
 	appendCodeIf(&sb, ctx.usesHTTPServer, httpserver.Helpers(prog.HTTPMaxRequestBytes,
 		mangleField("метод"), mangleField("путь"), mangleField("адрес"), mangleField("заголовки"),
