@@ -539,7 +539,18 @@ func (in *Interp) evalNewExpr(e *ir.NewExpr, env *Env, cc *callCtx) (Value, erro
 			}
 			args[i] = v
 		}
-		return in.constructEntity(ent, e.Entity, args, env, cc)
+		obj, err := in.constructEntity(ent, e.Entity, args, env, cc)
+		if err != nil {
+			return Value{}, err
+		}
+		for _, fi := range e.FieldInits {
+			v, err := in.evalExpr(fi.Value, env, cc)
+			if err != nil {
+				return Value{}, err
+			}
+			obj.Obj.setField(fi.Field, in.cloneValue(v))
+		}
+		return obj, nil
 	}
 	if g, ok := in.generics[e.Entity]; ok {
 		return in.newEmptyCollection(e.Entity, g), nil

@@ -341,8 +341,12 @@ func analyzeNewExpr(sc *ctx, e *ast.NewExpr) (ir.Expr, error) {
 		// Полю без значения по умолчанию, которое обязательно нужно
 		// задать при создании - ровно тот случай, ради которого стоит
 		// написать явный "конструктор(...)".
-		if len(e.Args) > 0 || e.FieldNames != nil {
-			return nil, errAtLine(e.Line, CodeExprCheck, "у сущности %q нет явного конструктора - объявите \"конструктор(...)\" в её теле, либо создайте без аргументов (\"новый %s()\"), поля получат значения по умолчанию", e.Type, e.Type)
+		if e.FieldNames != nil {
+			return analyzeNewExprFieldInits(sc, e, sig)
+		}
+		if len(e.Args) > 0 {
+			return nil, errAtLine(e.Line, CodeExprCheck, "у сущности %q нет явного конструктора - значения полей передаются по имени", e.Type).
+				WithHint("%s", fieldInitHint(e.Type, sig))
 		}
 		return &ir.NewExpr{Entity: e.Type}, nil
 	}

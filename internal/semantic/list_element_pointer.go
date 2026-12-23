@@ -510,7 +510,7 @@ func (c *listElemChecker) expr(e ir.Expr, ctx string) {
 		c.args(ir.ChildExprs(e), "")
 		c.userCall()
 	case *ir.NewExpr:
-		c.args(e.Args, ctxNew)
+		c.args(append(e.Args[:len(e.Args):len(e.Args)], fieldInitValues(e.FieldInits)...), ctxNew)
 		if !isBuiltinCollection(e.Entity) {
 			c.userCall()
 		}

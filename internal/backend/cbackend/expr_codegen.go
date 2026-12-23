@@ -723,6 +723,9 @@ func generateIRNewExpr(ctx *irGenCtx, e *ir.NewExpr) (string, valueType, error) 
 		argCodes[i] = code
 	}
 	decls, argCodes := sequenceArgs(ctx, e.Args, argCodes)
+	if len(e.FieldInits) > 0 {
+		return generateIRNewWithFieldInits(ctx, e)
+	}
 	if ctx.entityIsRef(e.Entity) {
 		return sequenced(decls, fmt.Sprintf("%s(%s)", ctorCName(ctx, e.Entity), strings.Join(argCodes, ", "))), entityType(e.Entity), nil
 	}
@@ -751,6 +754,24 @@ func generateIRNewExpr(ctx *irGenCtx, e *ir.NewExpr) (string, valueType, error) 
 		initList = "0"
 	}
 	return sequenced(decls, fmt.Sprintf("(%s){%s}", entityCName(ctx, e.Entity), initList)), entityType(e.Entity), nil
+}
+
+// generateIRNewWithFieldInits - "новая Сущность(поле: значение, ...)" без
+// явного конструктора: объект из обычного конструктора (значения по
+// умолчанию), затем присваивания полей в порядке записи - одним GNU
+// statement expression, значения вычисляются слева направо.
+func generateIRNewWithFieldInits(ctx *irGenCtx, e *ir.NewExpr) (string, valueType, error) {
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "({ %s *rech_new_ = %s(); ", entityCName(ctx, e.Entity), ctorCName(ctx, e.Entity))
+	for _, fi := range e.FieldInits {
+		code, _, err := generateIRExpr(ctx, fi.Value)
+		if err != nil {
+			return "", typeUnknown, err
+		}
+		fmt.Fprintf(&sb, "rech_new_->%s = %s; ", mangleField(fi.Field), code)
+	}
+	sb.WriteString("rech_new_; })")
+	return sb.String(), entityType(e.Entity), nil
 }
 
 // generateIRMethodCallExpr генерирует вызов метода - получатель по указателю

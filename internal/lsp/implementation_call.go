@@ -140,7 +140,7 @@ func findMethodCallInExpr(e ir.Expr, name string) (*ir.MethodCallExpr, bool) {
 	case *ir.FieldAccess:
 		return findMethodCallInExpr(e.Receiver, name)
 	case *ir.NewExpr:
-		return findMethodCallInExprList(e.Args, name)
+		return findMethodCallInExprList(ir.ChildExprs(e), name)
 	}
 	return nil, false
 }

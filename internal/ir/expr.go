@@ -136,6 +136,17 @@ func (*IncDecExpr) expr() {}
 type NewExpr struct {
 	Entity string
 	Args   []Expr
+	// FieldInits - "новая Сущность(поле: значение, ...)" у ссылочной
+	// сущности без явного конструктора: объект создаётся как "новая
+	// Сущность()" (значения по умолчанию), затем поля присваиваются в
+	// порядке записи. Args при этом пуст.
+	FieldInits []FieldInit
+}
+
+// FieldInit - одно "поле: значение" в NewExpr.FieldInits.
+type FieldInit struct {
+	Field string
+	Value Expr
 }
 
 func (*NewExpr) expr() {}
