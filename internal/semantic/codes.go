@@ -28,6 +28,7 @@ var (
 	CodeArray          = diagnostics.Register("RECH3335", "массив фиксированной длины (\"T[N]\")")
 	CodeStateVerb      = diagnostics.Register("RECH3340", "состояния/противоположный глагол")
 	CodeFlow           = diagnostics.Register("RECH3700", "анализ потока управления (недостижимый код/вернуть)")
+	CodeRawEscape      = diagnostics.Register("RECH3710", "экранирование в \"...\" (там его нет)")
 	CodeGenerics       = diagnostics.Register("RECH3401", "generics")
 	CodeCallable       = diagnostics.Register("RECH3430", "тип \"Вызываемый(...)\"")
 	CodeSynonym        = diagnostics.Register("RECH3440", "синоним типа (\"синоним Имя = Тип\")")

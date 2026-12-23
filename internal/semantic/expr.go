@@ -12,6 +12,7 @@ import (
 func analyzeExpr(sc *ctx, e ast.Expr) (ir.Expr, error) {
 	switch e := e.(type) {
 	case *ast.StringLiteral:
+		sc.a.warnRawEscape(e)
 		return &ir.StringLiteral{Value: e.Value}, nil
 
 	case *ast.IntLiteral:
