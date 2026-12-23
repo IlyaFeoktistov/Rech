@@ -37,11 +37,16 @@ func registerBuiltinFuncs(funcs map[string]funcSig) {
 			params[i] = builtinIRType(k)
 		}
 		sig := funcSig{Params: params, ReturnType: builtinIRType(f.ReturnKind), HasReturn: f.HasReturn}
-		if len(f.FloatDefaults) > 0 {
+		if len(f.Defaults) > 0 {
 			sig.ParamDefaults = make([]ast.Expr, len(params))
-			first := len(params) - len(f.FloatDefaults)
-			for i, v := range f.FloatDefaults {
-				sig.ParamDefaults[first+i] = &ast.FloatLiteral{Value: v}
+			first := len(params) - len(f.Defaults)
+			for i, v := range f.Defaults {
+				switch v := v.(type) {
+				case float64:
+					sig.ParamDefaults[first+i] = &ast.FloatLiteral{Value: v}
+				case int64:
+					sig.ParamDefaults[first+i] = &ast.IntLiteral{Value: v}
+				}
 			}
 		}
 		funcs[f.Name] = sig
@@ -434,6 +439,8 @@ var StandardEnums = map[string]map[string]int64{
 		"Понедельник": 1, "Вторник": 2, "Среда": 3, "Четверг": 4,
 		"Пятница": 5, "Суббота": 6, "Воскресенье": 7,
 	},
+	// ЕдиницаВремени - точность "время(единица)", по умолчанию секунды.
+	builtins.TimeUnitEnum: builtins.TimeUnits,
 	"Месяц": {
 		"Январь": 1, "Февраль": 2, "Март": 3, "Апрель": 4,
 		"Май": 5, "Июнь": 6, "Июль": 7, "Август": 8,

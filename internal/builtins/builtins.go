@@ -44,9 +44,9 @@ type Func struct {
 	Params     []Kind
 	ReturnKind Kind
 	HasReturn  bool
-	// FloatDefaults - значения по умолчанию последних len(FloatDefaults)
-	// параметров (дробных): их можно не передавать.
-	FloatDefaults []float64
+	// Defaults - значения по умолчанию последних len(Defaults) параметров
+	// (float64 у дробного, int64 у целого): их можно не передавать.
+	Defaults []any
 }
 
 // AlmostEqualTolerance - допуск "почти_равно" по умолчанию.
@@ -115,7 +115,7 @@ var All = []Func{
 	// Сравнение дробных с допуском: а == б или |а - б| <= допуск *
 	// max(1, |а|, |б|) - около единицы и меньше погрешность абсолютная,
 	// у больших чисел - относительная. Тоже метод ("а.почти_равно(б)").
-	{Name: "почти_равно", Params: []Kind{KindFloat, KindFloat, KindFloat}, ReturnKind: KindBool, HasReturn: true, FloatDefaults: []float64{AlmostEqualTolerance}},
+	{Name: "почти_равно", Params: []Kind{KindFloat, KindFloat, KindFloat}, ReturnKind: KindBool, HasReturn: true, Defaults: []any{AlmostEqualTolerance}},
 
 	// Случайные числа (криптографически стойкий источник - arc4random* в
 	// cbackend, crypto/rand в интерпретаторе - НЕ math/rand/rand(), см.
@@ -379,11 +379,11 @@ var All = []Func{
 	// internal/backend/cbackend/tls.go).
 	{Name: "слушать_tcp_защищённо", Params: []Kind{KindInt, KindString, KindString}, ReturnKind: KindSocket, HasReturn: true},
 
-	// Время - текущий момент как unix-метка (секунды с эпохи 1970-01-01
-	// UTC). Распаковка в календарные поля - "время_как_дата" (сущность
+	// Время - текущий момент как unix-метка (с эпохи 1970-01-01 UTC) в
+	// единицах ЕдиницаВремени (time_unit.go), по умолчанию секунды. Распаковка в календарные поля - "время_как_дата" (сущность
 	// "ДатаВремя", не примитив - зарегистрирована отдельно, см.
 	// ReservedEntityNames/ReservedFuncNames и internal/semantic/datetime.go).
-	{Name: "время", Params: nil, ReturnKind: KindInt, HasReturn: true},
+	{Name: "время", Params: []Kind{KindInt}, ReturnKind: KindInt, HasReturn: true, Defaults: []any{int64(TimeUnitSeconds)}},
 
 	// Криптографические примитивы ("Нет крипто-хеш-
 	// функции" - пароли в examples/проекты/http_сервер сравнивались как

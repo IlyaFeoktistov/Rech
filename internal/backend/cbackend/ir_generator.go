@@ -1965,6 +1965,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		escapeCString(rtmsg.RegexInvalidPatternTemplate), mangleField("группы"), mangleMethod(regex.ResultType, "добавить")))
 	// После typedefs - rech_time_to_date/rech_date_to_time/
 	// rech_date_to_string принимают/возвращают ДатаВремя по значению.
+	appendCodeIf(&sb, ctx.usesTimeUnits, timeUnitCode())
 	appendCodeIf(&sb, ctx.usesDateTime, datetime.Helpers(mangleType("ДатаВремя"), mangleField("год"), mangleField("месяц"),
 		mangleField("день"), mangleField("час"), mangleField("минута"), mangleField("секунда")))
 	// После typedefs (rech_T_n_data_vremya - "?ДатаВремя" - уже объявлен,

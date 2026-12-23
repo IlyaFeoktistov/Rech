@@ -98,6 +98,8 @@ type builtinFlags struct {
 	usesHTTP bool
 	// usesHTTPStream - "запрос_потоком" (http_stream.go), подразумевает usesHTTP.
 	usesHTTPStream bool
+	// usesTimeUnits - "время(единица)" (rech_time_now_in, time_unit.go).
+	usesTimeUnits bool
 	// usesHTTPServer - нужен ли rech_http_accept_request/rech_http_send_response
 	// (встроенные функции "принять_http"/"отправить_http_ответ" - минимальный
 	// HTTP-сервер поверх уже существующих сетевых примитивов, см.
@@ -882,7 +884,9 @@ func builtinCallCode(flags *builtinFlags, name string, args []string) (string, b
 		return fmt.Sprintf("rech_random_int(%s, %s)", args[0], args[1]), true
 	case "время":
 		flags.usesDateTime = true
-		return "rech_time_now()", true
+		flags.usesTimeUnits = true
+		flags.usesPanic = true
+		return fmt.Sprintf("rech_time_now_in(%s)", args[0]), true
 	case "время_как_дата":
 		flags.usesDateTime = true
 		return fmt.Sprintf("rech_time_to_date(%s)", args[0]), true

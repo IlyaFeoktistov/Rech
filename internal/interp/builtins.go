@@ -389,7 +389,7 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 	case "случайное_целое":
 		return intValue(randomInt(args[0].I, args[1].I)), true
 	case "время":
-		return intValue(nowUnix()), true
+		return intValue(nowIn(args[0].I)), true
 	case "хеш":
 		return stringValue(hashByAlgorithm(int(args[0].I), args[1].S)), true
 	case "подпись_hmac_sha256":

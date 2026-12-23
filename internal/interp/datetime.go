@@ -6,7 +6,9 @@ import (
 	"time"
 	_ "time/tzdata" // встраивает полную базу IANA tzdata в сам бинарник rech - см. package doc localizedTimeToDate
 
+	"github.com/IlyaFeoktistov/Rech/internal/builtins"
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
+	"github.com/IlyaFeoktistov/Rech/internal/rtmsg"
 )
 
 // nowUnix - "время" - текущий момент как unix-метка (секунды с эпохи
@@ -255,4 +257,16 @@ func humanDateValue(d Value) Value {
 		return stringValue(fmt.Sprintf("через %d %s", n, unit))
 	}
 	return stringValue(fmt.Sprintf("%d %s назад", n, unit))
+}
+
+// nowIn - "время(единица)": текущий момент с эпохи UTC в единицах
+// ЕдиницаВремени (builtins.TimeUnitPerSecond - та же таблица, что у
+// cbackend, rech_time_now_in).
+func nowIn(unit int64) int64 {
+	if unit < 0 || unit >= int64(len(builtins.TimeUnitPerSecond)) {
+		panicRuntime("%s", rtmsg.TimeUnitInvalid)
+	}
+	now := time.Now()
+	per := builtins.TimeUnitPerSecond[unit]
+	return now.Unix()*per + int64(now.Nanosecond())/(1_000_000_000/per)
 }

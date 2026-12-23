@@ -19,7 +19,7 @@ func TestGenerateFromIRDateTimeBuiltinCalls(t *testing.T) {
 	prog := &ir.Program{
 		Entities: []*ir.Entity{{Name: "ДатаВремя", IsStruct: true, Fields: dateTimeFieldsForTest()}},
 		Functions: []*ir.Function{{Name: "главная", Body: []ir.Stmt{
-			&ir.VarDecl{Name: "м", Value: &ir.CallExpr{Callee: "время", Type: ir.TypeInt, HasReturn: true}},
+			&ir.VarDecl{Name: "м", Value: &ir.CallExpr{Callee: "время", Args: []ir.Expr{&ir.IntLiteral{Value: 0}}, Type: ir.TypeInt, HasReturn: true}},
 			&ir.VarDecl{Name: "д", Value: &ir.CallExpr{
 				Callee: "время_как_дата", Args: []ir.Expr{&ir.Identifier{Name: "м", Type: ir.TypeInt}},
 				Type: ir.EntityType("ДатаВремя"), HasReturn: true,
@@ -40,7 +40,7 @@ func TestGenerateFromIRDateTimeBuiltinCalls(t *testing.T) {
 	}
 	for _, want := range []string{
 		"#include <time.h>",
-		"rech_time_now()",
+		"rech_time_now_in(0LL)",
 		"rech_time_to_date(v_m)",
 		"rech_date_to_string(v_d)",
 		"rech_date_to_time(v_d)",
