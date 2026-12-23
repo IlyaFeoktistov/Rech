@@ -293,33 +293,104 @@ var tlsConnectCode = fmt.Sprintf(`static rech_socket_t rech_connect_tcp_tls(cons
 }
 `, rtmsg.TLSClientHandshakeFailed, rtmsg.HTTPTimedOut)
 
-// tlsTrustCode - общий на программу клиентский SSL_CTX с доверенными
-// корневыми сертификатами машины, на которой программа запущена (не той,
-// где собрана): SSL_CTX_set_default_verify_paths - SSL_CERT_FILE/
-// SSL_CERT_DIR и каталог, заданный при сборке OpenSSL; на Windows его нет
-// вовсе (MinGW-сборка OpenSSL смотрит в свой каталог установки) - корни
-// берутся из системного хранилища "ROOT"; на остальных системах, если
-// SSL_CERT_FILE не задан, - первый существующий пакет сертификатов из
-// известных расположений дистрибутивов (тот же список, что у crypto/x509
-// Go). Создаётся при первом https-запросе под RECH_TLS_LOCK.
+// tlsTrustCode - общий на программу клиентский SSL_CTX, проверяющий
+// сертификат сервера доверенными корнями машины, на которой программа
+// запущена (не той, где собрана). SSL_CERT_FILE/SSL_CERT_DIR, если заданы, -
+// проверка OpenSSL по ним (SSL_CTX_set_default_verify_paths). Иначе на
+// Windows цепочку проверяет сама Windows (CertGetCertificateChain + политика
+// SSL с именем хоста, как у Go и браузеров): локальное хранилище "ROOT"
+// неполное, недостающие корни Windows докачивает только при такой проверке;
+// результат переводится в коды X509_V_ERR_*, тексты ошибок те же
+// (rech_tls_verify_message). На остальных системах - первый существующий
+// пакет сертификатов из известных расположений дистрибутивов (тот же
+// список, что у crypto/x509 Go). Создаётся при первом https-запросе под
+// RECH_TLS_LOCK.
 const tlsTrustCode = `#ifdef _WIN32
 #include <wincrypt.h>
-static void rech_tls_add_system_roots(SSL_CTX *ctx) {
-    HCERTSTORE store = CertOpenSystemStoreW(0, L"ROOT");
-    if (store == NULL) {
-        return;
+static long rech_tls_win_error(DWORD err) {
+    switch (err) {
+    case (DWORD)CERT_E_EXPIRED:
+        return X509_V_ERR_CERT_HAS_EXPIRED;
+    case (DWORD)CERT_E_CN_NO_MATCH:
+        return X509_V_ERR_HOSTNAME_MISMATCH;
+    case (DWORD)CERT_E_UNTRUSTEDROOT:
+    case (DWORD)CERT_E_CHAINING:
+    case (DWORD)TRUST_E_CERT_SIGNATURE:
+        return X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY;
+    default:
+        return X509_V_ERR_CERT_REJECTED;
     }
-    X509_STORE *trust = SSL_CTX_get_cert_store(ctx);
-    PCCERT_CONTEXT c = NULL;
-    while ((c = CertEnumCertificatesInStore(store, c)) != NULL) {
-        const unsigned char *der = c->pbCertEncoded;
-        X509 *x = d2i_X509(NULL, &der, (long)c->cbCertEncoded);
-        if (x != NULL) {
-            X509_STORE_add_cert(trust, x);
-            X509_free(x);
+}
+
+static int rech_tls_win_add(HCERTSTORE store, X509 *x, PCCERT_CONTEXT *out) {
+    unsigned char *der = NULL;
+    int len = i2d_X509(x, &der);
+    if (len <= 0) {
+        return 0;
+    }
+    BOOL ok = CertAddEncodedCertificateToStore(store, X509_ASN_ENCODING, der, (DWORD)len, CERT_STORE_ADD_ALWAYS, out);
+    OPENSSL_free(der);
+    return ok ? 1 : 0;
+}
+
+static int rech_tls_win_verify(X509_STORE_CTX *xctx, void *arg) {
+    (void)arg;
+    X509 *leaf = X509_STORE_CTX_get0_cert(xctx);
+    const char *host = X509_VERIFY_PARAM_get0_host(X509_STORE_CTX_get0_param(xctx), 0);
+    HCERTSTORE mem = CertOpenStore(CERT_STORE_PROV_MEMORY, 0, 0, 0, NULL);
+    PCCERT_CONTEXT leaf_ctx = NULL;
+    long code = X509_V_ERR_CERT_REJECTED;
+    if (mem != NULL && leaf != NULL && rech_tls_win_add(mem, leaf, &leaf_ctx)) {
+        STACK_OF(X509) *untrusted = X509_STORE_CTX_get0_untrusted(xctx);
+        for (int i = 0; untrusted != NULL && i < sk_X509_num(untrusted); i++) {
+            rech_tls_win_add(mem, sk_X509_value(untrusted, i), NULL);
+        }
+        LPSTR usage[] = {szOID_PKIX_KP_SERVER_AUTH};
+        CERT_CHAIN_PARA para;
+        memset(&para, 0, sizeof(para));
+        para.cbSize = sizeof(para);
+        para.RequestedUsage.dwType = USAGE_MATCH_TYPE_AND;
+        para.RequestedUsage.Usage.cUsageIdentifier = 1;
+        para.RequestedUsage.Usage.rgpszUsageIdentifier = usage;
+        PCCERT_CHAIN_CONTEXT chain = NULL;
+        if (CertGetCertificateChain(NULL, leaf_ctx, NULL, mem, &para, 0, NULL, &chain)) {
+            WCHAR whost[256] = {0};
+            if (host != NULL) {
+                MultiByteToWideChar(CP_UTF8, 0, host, -1, whost, 255);
+            }
+            SSL_EXTRA_CERT_CHAIN_POLICY_PARA extra;
+            memset(&extra, 0, sizeof(extra));
+            extra.cbSize = sizeof(extra);
+            extra.dwAuthType = AUTHTYPE_SERVER;
+            extra.pwszServerName = host != NULL ? whost : NULL;
+            CERT_CHAIN_POLICY_PARA policy;
+            memset(&policy, 0, sizeof(policy));
+            policy.cbSize = sizeof(policy);
+            policy.pvExtraPolicyPara = &extra;
+            CERT_CHAIN_POLICY_STATUS status;
+            memset(&status, 0, sizeof(status));
+            status.cbSize = sizeof(status);
+            if (CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_SSL, chain, &policy, &status)) {
+                code = status.dwError == 0 ? X509_V_OK : rech_tls_win_error(status.dwError);
+            }
+            CertFreeCertificateChain(chain);
         }
     }
-    CertCloseStore(store, 0);
+    if (leaf_ctx != NULL) {
+        CertFreeCertificateContext(leaf_ctx);
+    }
+    if (mem != NULL) {
+        CertCloseStore(mem, 0);
+    }
+    X509_STORE_CTX_set_error(xctx, (int)code);
+    return code == X509_V_OK;
+}
+
+static void rech_tls_add_system_roots(SSL_CTX *ctx) {
+    if (getenv("SSL_CERT_FILE") != NULL || getenv("SSL_CERT_DIR") != NULL) {
+        return;
+    }
+    SSL_CTX_set_cert_verify_callback(ctx, rech_tls_win_verify, NULL);
 }
 #else
 static const char *const rech_tls_bundle_paths[] = {

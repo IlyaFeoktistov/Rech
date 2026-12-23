@@ -79,7 +79,8 @@ func compileStaticLib(cPath, libPath string, b compiler.CBuild) error {
 	}
 	base := strings.TrimSuffix(cPath, filepath.Ext(cPath))
 	objPath := base + ".o"
-	args := append(cFlags(b, identifyCC(cc)), "-c", cPath, "-o", objPath)
+	depsInclude, _ := bundledDepsFlags()
+	args := append(append(depsInclude, cFlags(b, identifyCC(cc))...), "-c", cPath, "-o", objPath)
 	if err := runTool(cc, args...); err != nil {
 		return err
 	}

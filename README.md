@@ -124,20 +124,12 @@ run ./cmd/rech ...` без установки вовсе - тоже можно, 
 - Debian/Ubuntu - `apt install libgc-dev`.
 - Fedora - `dnf install gc-devel`.
 - macOS (Homebrew) - `brew install bdw-gc`.
-- Windows с vcpkg - `vcpkg install bdwgc` (не проверялось напрямую - vcpkg
-  не был установлен на тестовой машине).
-- **Windows с MinGW-w64 (проверено, например WinLibs)** - vcpkg не нужен,
-  собрать `bdwgc` из исходников через уже имеющиеся `cmake`/`mingw32-make`
-  из состава дистрибутива:
-  ```
-  curl -LO https://github.com/ivmai/bdwgc/releases/download/v8.2.6/gc-8.2.6.tar.gz
-  tar xzf gc-8.2.6.tar.gz && cd gc-8.2.6 && mkdir build && cd build
-  cmake -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -Denable_cplusplus=OFF -DBUILD_SHARED_LIBS=OFF ..
-  mingw32-make
-  ```
-  Затем скопировать `include/*.h` (и `include/extra/`) в `<mingw64>/include`,
-  `build/libgc.a` в `<mingw64>/lib` - тот же `<mingw64>`, где лежит сам
-  `gcc.exe` (стандартные пути поиска компилятора, без правки `CC`/флагов).
+- **Windows** - ставить отдельно не нужно: `rech-setup.exe` несёт готовые
+  MinGW-сборки Boehm GC и OpenSSL (каталог `deps` рядом с `rech.exe`,
+  `installer/windows/fetch_deps.sh`), `rech` подключает их сам. Нужен
+  только C-компилятор: `winget install BrechtSanders.WinLibs.POSIX.UCRT`.
+  HTTPS на Windows проверяет сертификаты средствами самой Windows, как
+  браузер.
 
 Установка клиентских библиотек БД по ОС/пакетному менеджеру (нужны только
 их `-dev`-пакеты - именно они дают линковщику `-lsqlite3`/`-lpq`/

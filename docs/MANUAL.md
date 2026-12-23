@@ -2626,6 +2626,7 @@ Rech транспилирует программу в C и собирает её
 | `-lsqlite3` / `-lpq` / `-lmysqlclient` | БД SQLite / PostgreSQL / MySQL | клиентская библиотека БД |
 | `-lssl -lcrypto` | TLS | `слушать_tcp_защищённо`, https, grpcs |
 | `-lcrypt32` | Windows: системное хранилище сертификатов | https |
+| `-lbcrypt` | Windows, есть OpenSSL | генератор случайных чисел OpenSSL |
 | `-lcrypto` | шифрование без TLS | хеши, AES, подписи |
 | `-lnghttp2` | HTTP/2 | HTTP/2 и gRPC |
 | `-lz` | сжатие gRPC | gzip-сжатие gRPC-сообщений |

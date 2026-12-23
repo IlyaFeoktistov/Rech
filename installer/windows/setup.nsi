@@ -16,8 +16,8 @@
 ; своего имени, ложно засчитался бы совпадением) перед тем, как что-либо
 ; дописывать.
 ;
-; Проверка внешних библиотек (Boehm GC/OpenSSL/nghttp2/libpng/libjpeg/
-; клиентов БД) - тем же принципом probe-компиляции/линковки, что и
+; Boehm GC и OpenSSL идут в комплекте (deps рядом с rech.exe, fetch_deps.sh).
+; Проверка остальных внешних библиотек (nghttp2/libpng/libjpeg/клиентов БД) - тем же принципом probe-компиляции/линковки, что и
 ; installer/unix/install.sh: крошечный probe.c компилируется и линкуется
 ; уже найденным компилятором ($CCTOOL) с нужным заголовком (если он у
 ; библиотеки настоящий, как у OpenSSL/nghttp2/PNG/JPEG - см. package doc
@@ -162,6 +162,12 @@ Section "Install"
     SetOutPath "$INSTDIR"
     File "rech.exe"
     File "rech-file.ico"
+    ; Boehm GC и OpenSSL под MinGW (fetch_deps.sh) - rech находит их сам,
+    ; относительно rech.exe.
+    RMDir /r "$INSTDIR\deps"
+    SetOutPath "$INSTDIR\deps"
+    File /r "deps\*.*"
+    SetOutPath "$INSTDIR"
     WriteUninstaller "$INSTDIR\uninstall.exe"
 
     ; Значок Проводника для .rech/.rechproj/.rechi - ЗАГЛУШКА (не финальный
@@ -228,16 +234,7 @@ Section "Install"
     ${If} $CCTOOL != ""
         StrCpy $MISSING_HINTS ""
 
-        ; Boehm GC (libgc) - нужна КАЖДОЙ Rech-программе хотя бы с одной
-        ; ссылочной "сущность"/"класс" - см. README.md, "Зависимости для
-        ; сборки" (там же - способ собрать bdwgc из исходников под
-        ; MinGW-w64, если vcpkg не используется).
-        StrCpy $PROBE_HEADERS "gc.h"
-        StrCpy $PROBE_LIBFLAGS "-lgc"
-        Call ProbeLib
-        ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - Boehm GC (libgc, нужна КАЖДОЙ программе с сущностью/классом): vcpkg install bdwgc, либо собрать bdwgc из исходников под MinGW-w64 (см. README.md)"
-        ${EndIf}
+        ; Boehm GC и OpenSSL не проверяются - они в комплекте (deps).
 
         ; Клиентские библиотеки БД - тем же принципом, что install.sh
         ; (cbackend не включает их настоящие заголовки - internal/backend/
@@ -261,16 +258,9 @@ Section "Install"
             StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - MySQL ($\"БД$\" со схемой mysql://): vcpkg install libmysql (или MySQL Connector/C)"
         ${EndIf}
 
-        ; OpenSSL/nghttp2/libpng/libjpeg - cbackend ДЕЙСТВИТЕЛЬНО включает
+        ; nghttp2/libpng/libjpeg - cbackend ДЕЙСТВИТЕЛЬНО включает
         ; настоящие заголовки этих библиотек, проба честно #include их же
         ; (тот же принцип, что новый блок install.sh).
-        StrCpy $PROBE_HEADERS "openssl/ssl.h"
-        StrCpy $PROBE_LIBFLAGS "-lssl -lcrypto"
-        Call ProbeLib
-        ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - OpenSSL (TLS/$\"слушать_tcp_защищённо$\"/$\"зашифровать$\"/$\"расшифровать$\"): vcpkg install openssl"
-        ${EndIf}
-
         StrCpy $PROBE_HEADERS "nghttp2/nghttp2.h"
         StrCpy $PROBE_LIBFLAGS "-lnghttp2"
         Call ProbeLib
@@ -306,6 +296,7 @@ Section "Uninstall"
     Delete "$INSTDIR\uninstall.exe"
     ; Каталог zoneinfo прежних версий установщика.
     RMDir /r "$INSTDIR\zoneinfo"
+    RMDir /r "$INSTDIR\deps"
     RMDir "$INSTDIR"
 
     DeleteRegKey HKCU "Software\Classes\.rech"

@@ -32,3 +32,5 @@ examples/**
 # (запись/дозапись), не исходник - не коммитим, как и .c/бинарники выше.
 testdata/файлы_вывод.txt
 testdata/текст_кусками.txt
+/installer/windows/deps/
+/installer/windows/.deps-cache/
