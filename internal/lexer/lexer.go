@@ -79,7 +79,7 @@ func (l *Lexer) Tokenize() ([]Token, error) {
 			break
 		}
 	}
-	return joinLeadingDotComma(tokens), nil
+	return contextualPrepositions(joinLeadingDotComma(tokens)), nil
 }
 
 func (l *Lexer) next() (Token, error) {

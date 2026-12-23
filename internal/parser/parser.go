@@ -291,7 +291,7 @@ func (p *Parser) expectCloseAngle() error {
 
 func (p *Parser) expect(tt lexer.TokenType) (lexer.Token, error) {
 	if p.cur().Type != tt {
-		if tt == lexer.IDENT && lexer.IsKeyword(p.cur().Value) {
+		if tt == lexer.IDENT && p.cur().Type != lexer.IDENT && lexer.IsKeyword(p.cur().Value) {
 			return lexer.Token{}, reservedNameError(p.cur())
 		}
 		return lexer.Token{}, errAt(p.cur().Line, p.cur().Col, CodeUnexpectedToken, "ожидался %s, получен %q", tt, p.cur().Value)
