@@ -25,7 +25,7 @@ func TestParseAsyncFunctionAgreesWithFunctionGender(t *testing.T) {
 }
 
 func TestParseAsyncWrongGenderRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 асинхронный функция получить_данные(): Целое
 {
     вернуть 1

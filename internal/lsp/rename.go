@@ -31,6 +31,7 @@ import (
 
 	"github.com/IlyaFeoktistov/Rech/internal/lexer"
 	"github.com/IlyaFeoktistov/Rech/internal/morph"
+	"github.com/IlyaFeoktistov/Rech/internal/parser"
 )
 
 // renameEdit - замена текста токена на позиции (строка/столбец 1-индексные,
@@ -221,8 +222,8 @@ func (d *doc) matchingTokens(toks []lexer.Token, from, to int, match func(string
 // renamed (позиция -> новый текст) перестают быть согласованными.
 func reagreeAfterRename(file string, toks []lexer.Token, renamed map[[2]int]string) []renameEdit {
 	before := map[[2]int]bool{}
-	for _, f := range agreementFixesIn(toks) {
-		before[[2]int{f.tok.Line, f.tok.Col}] = true
+	for _, f := range parser.AgreementFixes(toks) {
+		before[[2]int{f.Tok.Line, f.Tok.Col}] = true
 	}
 	after := make([]lexer.Token, len(toks))
 	copy(after, toks)
@@ -232,11 +233,11 @@ func reagreeAfterRename(file string, toks []lexer.Token, renamed map[[2]int]stri
 		}
 	}
 	var out []renameEdit
-	for _, f := range agreementFixesIn(after) {
-		if before[[2]int{f.tok.Line, f.tok.Col}] {
+	for _, f := range parser.AgreementFixes(after) {
+		if before[[2]int{f.Tok.Line, f.Tok.Col}] {
 			continue
 		}
-		out = append(out, renameEdit{File: file, Line: f.tok.Line, Col: f.tok.Col, Len: len([]rune(f.tok.Value)), NewText: f.want})
+		out = append(out, renameEdit{File: file, Line: f.Tok.Line, Col: f.Tok.Col, Len: len([]rune(f.Tok.Value)), NewText: f.Want})
 	}
 	return out
 }

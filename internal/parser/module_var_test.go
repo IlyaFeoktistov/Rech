@@ -70,7 +70,7 @@ func TestModuleVarsErrors(t *testing.T) {
 		"публичная переменная х = 1\nвывести х\n":             "файле-скрипте",
 	}
 	for src, want := range cases {
-		_, err := parseProgramSrc(t, src)
+		_, err := parseSourceWarn(t, src)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: ожидалась ошибка с %q, получено %v", src, want, err)
 		}

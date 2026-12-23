@@ -16,6 +16,17 @@ func lenientParse(t *testing.T, src string) (int, []error) {
 	return len(prog.Functions), errs
 }
 
+// lenientParseWarn - ошибки и предупреждения lenient-разбора вместе.
+func lenientParseWarn(t *testing.T, src string) (int, []error) {
+	t.Helper()
+	toks, err := lexer.New(src).Tokenize()
+	if err != nil {
+		t.Fatalf("лексер: %v", err)
+	}
+	prog, errs := New(toks).ParseProgramLenient()
+	return len(prog.Functions), append(errs, prog.Warnings...)
+}
+
 func TestParseSynonymDecl(t *testing.T) {
 	src := "приватный синоним ?Может<T, У> = ?Словарь<T, У>\nсиноним Ф = Вызываемый(Целое): Строка\n"
 	toks, err := lexer.New(src).Tokenize()
@@ -39,7 +50,7 @@ func TestParseSynonymDecl(t *testing.T) {
 }
 
 func TestParseSynonymVisibilityAgreesMasculine(t *testing.T) {
-	if _, errs := lenientParse(t, "приватная синоним А = Целое\n"); len(errs) != 1 {
+	if _, errs := lenientParseWarn(t, "приватная синоним А = Целое\n"); len(errs) != 1 {
 		t.Fatalf("\"приватная синоним\" - ожидалась ошибка согласования, получено %v", errs)
 	}
 }

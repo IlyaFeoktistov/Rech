@@ -56,6 +56,10 @@ func Format(src string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	src, err = fixModifierAgreement(src)
+	if err != nil {
+		return "", err
+	}
 	src, err = explodeInlineExitStatements(src)
 	if err != nil {
 		return "", err

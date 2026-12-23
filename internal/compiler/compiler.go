@@ -722,6 +722,7 @@ func (c *Compiler) parseDir(dirPath string) (*ast.Program, error) {
 		if len(prog.Uses) > 0 {
 			return nil, fmt.Errorf("%s: \"использовать\" не поддерживается в режиме сборки каталога (rech build <каталог>) - соберите этот файл напрямую (rech build <файл>) или уберите импорт", name)
 		}
+		merged.Warnings = append(merged.Warnings, diagnostics.StampFile(prog.Warnings, filepath.Join(dirPath, name))...)
 		merged.Functions = append(merged.Functions, prog.Functions...)
 		merged.Entities = append(merged.Entities, prog.Entities...)
 		merged.ExternFuncs = append(merged.ExternFuncs, prog.ExternFuncs...)

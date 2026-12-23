@@ -44,9 +44,7 @@ func (p *Parser) noteTopLevelStmt(stmt ast.Stmt) error {
 		return nil
 	}
 	if mv.deferred {
-		if err := checkVarVisibilityAgreement(*mv.tok, mv.vis, decl.Type); err != nil {
-			return err
-		}
+		p.softAgree(checkVarVisibilityAgreement(*mv.tok, mv.vis, decl.Type))
 	}
 	decl.Visibility = mv.vis
 	p.moduleVarCandidates = append(p.moduleVarCandidates, moduleVarCandidate{decl: decl, visTok: mv.tok})

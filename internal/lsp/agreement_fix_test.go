@@ -30,7 +30,7 @@ func TestAgreementFixesFindsAllMismatches(t *testing.T) {
 	d := newDoc("test://a.rech", src)
 	got := map[string]string{}
 	for _, f := range d.agreementFixes() {
-		got[fmt.Sprintf("%s@%d", f.tok.Value, f.tok.Line)] = f.want
+		got[fmt.Sprintf("%s@%d", f.Tok.Value, f.Tok.Line)] = f.Want
 	}
 	want := map[string]string{
 		"приватный@4":   "приватная",

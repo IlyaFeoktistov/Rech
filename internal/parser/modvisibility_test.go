@@ -27,7 +27,7 @@ func TestParsePrivateFunctionAgreesWithFunctionGender(t *testing.T) {
 }
 
 func TestParsePrivateFunctionWrongGenderRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 приватный функция помощник(): Целое
 {
     вернуть 1
@@ -65,7 +65,7 @@ func TestParsePrivateEntityAgreesWithEntityKeyword(t *testing.T) {
 }
 
 func TestParsePrivateClassWrongGenderRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 приватная класс Б { }
 функция главная { вывести "ок" }
 `)
@@ -149,7 +149,7 @@ func TestParsePrivateEnumAgreesWithNeuterGender(t *testing.T) {
 }
 
 func TestParsePrivateEnumWrongGenderRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 приватная перечисление Скрытый
 {
     А
@@ -176,7 +176,7 @@ func TestParsePrivateConstAgreesWithFeminineGender(t *testing.T) {
 }
 
 func TestParsePrivateConstWrongGenderRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 приватный константа Секрет = 1
 функция главная { вывести "ок" }
 `)
@@ -230,7 +230,7 @@ func TestParseInternalAgreesWithGenderAcrossKinds(t *testing.T) {
 }
 
 func TestParseInternalWrongGenderRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 внутренний функция помощник(): Целое
 {
     вернуть 1

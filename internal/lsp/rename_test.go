@@ -170,3 +170,12 @@ func TestRenameInflectorKeepsCase(t *testing.T) {
 		t.Errorf("паролем -> %q", got)
 	}
 }
+
+func TestWarningDiagnosticsShowAgreementAndRawEscape(t *testing.T) {
+	src := "структура П\n{\n    имеет:\n        публичное Строка б\n}\n\nфункция главная\n{\n    вывести \"текст\\n\"\n}\n"
+	d := newDoc("test://a.rech", src)
+	ws := d.warningDiagnostics()
+	if len(ws) != 2 || ws[0].Line != 4 || ws[1].Line != 9 {
+		t.Fatalf("ожидались предупреждения на строках 4 и 9, получено %+v", ws)
+	}
+}

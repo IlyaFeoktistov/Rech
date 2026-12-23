@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/IlyaFeoktistov/Rech/internal/ast"
+	"github.com/IlyaFeoktistov/Rech/internal/diagnostics"
 )
 
 // mangledName - имя, под которым объявление name из модуля m в итоге
@@ -296,6 +297,7 @@ func (p *Program) Link() (*ast.Program, error) {
 
 	merged := &ast.Program{}
 	for _, m := range p.Modules {
+		merged.Warnings = append(merged.Warnings, diagnostics.StampFile(m.AST.Warnings, m.Path)...)
 		merged.Functions = append(merged.Functions, m.AST.Functions...)
 		merged.Entities = append(merged.Entities, m.AST.Entities...)
 		merged.ExternFuncs = append(merged.ExternFuncs, m.AST.ExternFuncs...)

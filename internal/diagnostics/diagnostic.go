@@ -9,6 +9,7 @@
 package diagnostics
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
@@ -109,4 +110,16 @@ func New(code string, pos Position, format string, args ...any) *Diagnostic {
 func (d *Diagnostic) WithHint(format string, args ...any) *Diagnostic {
 	d.Hint = fmt.Sprintf(format, args...)
 	return d
+}
+
+// StampFile - ws, у диагностик без файла проставлен file (предупреждения
+// разбора одного файла при слиянии нескольких).
+func StampFile(ws []error, file string) []error {
+	for _, w := range ws {
+		var d *Diagnostic
+		if errors.As(w, &d) && d.Pos.File == "" {
+			d.Pos.File = file
+		}
+	}
+	return ws
 }

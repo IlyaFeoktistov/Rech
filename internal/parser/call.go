@@ -75,9 +75,7 @@ func (p *Parser) parseNewExpr() (ast.Expr, error) {
 	if err != nil {
 		return nil, diagnostics.Wrap(err, "после %q ожидалось имя сущности", kw.Value)
 	}
-	if err := p.checkNewKeywordAgreement(kw, typeName); err != nil {
-		return nil, err
-	}
+	p.softAgree(p.checkNewKeywordAgreement(kw, typeName))
 	if p.cur().Type != lexer.LPAREN {
 		return nil, errAt(p.cur().Line, p.cur().Col, CodeUnexpectedToken, "после имени сущности %q ожидалось \"(\"", typeName)
 	}

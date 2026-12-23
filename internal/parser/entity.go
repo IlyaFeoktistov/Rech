@@ -439,16 +439,12 @@ func (p *Parser) parseField() (ast.Field, error) {
 		return ast.Field{}, diagnostics.Wrap(err, "после типа поля %q ожидалось имя поля", typeName)
 	}
 	if staticTok != nil {
-		if err := checkStaticAgreement(*staticTok, typeName); err != nil {
-			return ast.Field{}, diagnostics.Wrap(err, "поле %q", name.Value)
-		}
+		p.softAgree(checkStaticAgreement(*staticTok, typeName))
 	}
 	var vis ast.Visibility
 	if visTok != nil {
 		vis = visibilityFromToken(*visTok)
-		if err := checkVisibilityAgreement(*visTok, vis, typeName); err != nil {
-			return ast.Field{}, diagnostics.Wrap(err, "поле %q", name.Value)
-		}
+		p.softAgree(checkVisibilityAgreement(*visTok, vis, typeName))
 	}
 	var def ast.Expr
 	if p.cur().Type == lexer.ASSIGN {

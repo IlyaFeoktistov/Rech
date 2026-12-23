@@ -97,6 +97,7 @@ func (p *Parser) ParseProgramLenient() (*ast.Program, []error) {
 		// токен-поток), она не должна теряться молча.
 		p.errors = append(p.errors, err)
 	}
+	prog.Warnings = p.warnings
 	return prog, p.errors
 }
 

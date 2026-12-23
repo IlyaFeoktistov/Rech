@@ -200,6 +200,9 @@ func (s *server) publishDiagnostics(uri string, d *doc) {
 	for _, diag := range d.unreachableDiagnostics() {
 		diags = append(diags, diagnosticJSON(diag))
 	}
+	for _, diag := range d.warningDiagnostics() {
+		diags = append(diags, diagnosticJSON(diag))
+	}
 	_ = s.rpc.Notify("textDocument/publishDiagnostics", map[string]any{"uri": uri, "diagnostics": diags})
 }
 
@@ -493,16 +496,19 @@ func (s *server) handleWillSaveWaitUntil(msg *Message) {
 		_ = s.rpc.Reply(msg.ID, []any{}, nil)
 		return
 	}
-	line, text := d.autoImportEdit()
-	if text == "" {
-		_ = s.rpc.Reply(msg.ID, []any{}, nil)
-		return
+	edits := []any{}
+	if line, text := d.autoImportEdit(); text != "" {
+		pos := map[string]any{"line": line - 1, "character": 0}
+		edits = append(edits, map[string]any{
+			"range":   map[string]any{"start": pos, "end": pos},
+			"newText": text,
+		})
 	}
-	pos := map[string]any{"line": line - 1, "character": 0}
-	_ = s.rpc.Reply(msg.ID, []any{map[string]any{
-		"range":   map[string]any{"start": pos, "end": pos},
-		"newText": text,
-	}}, nil)
+	// Рассогласованные модификаторы - те же правки, что делает rech fmt.
+	for _, f := range d.agreementFixes() {
+		edits = append(edits, textEditJSON(f.Tok.Line, f.Tok.Col-1, f.Tok.Line, f.Tok.Col-1+len([]rune(f.Tok.Value)), f.Want))
+	}
+	_ = s.rpc.Reply(msg.ID, edits, nil)
 }
 
 func (s *server) handleCodeAction(msg *Message) {

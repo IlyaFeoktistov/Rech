@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -12,6 +13,17 @@ import (
 func parseSource(t *testing.T, src string) (*ast.Program, error) {
 	t.Helper()
 	_, prog, err := parseSourceWithParser(t, src)
+	return prog, err
+}
+
+// parseSourceWarn - как parseSource, но предупреждения разбора
+// (рассогласованный модификатор) возвращаются ошибкой, если её нет.
+func parseSourceWarn(t *testing.T, src string) (*ast.Program, error) {
+	t.Helper()
+	prog, err := parseSource(t, src)
+	if err == nil && prog != nil && len(prog.Warnings) > 0 {
+		return prog, errors.Join(prog.Warnings...)
+	}
 	return prog, err
 }
 
@@ -1393,7 +1405,7 @@ func TestParseNewExprGenderAgreement(t *testing.T) {
 }
 
 func TestParseNewExprGenderMismatchFails(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 сущность Сова
 {
     имеет:
@@ -1641,7 +1653,7 @@ func TestParseEntityConstantVisibilityMustAgreeWithConstWordNotName(t *testing.T
 }
 
 func TestParseEntityConstantVisibilityWrongFormRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 сущность Секрет
 {
 	приватный константа КОД = 1
@@ -1912,7 +1924,7 @@ func TestParseAbstractClassAcceptsMasculineForm(t *testing.T) {
 }
 
 func TestParseAbstractEntityWrongGenderFormRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 абстрактный сущность Животное
 {
     голос(): Строка
@@ -1923,7 +1935,7 @@ func TestParseAbstractEntityWrongGenderFormRejected(t *testing.T) {
 		t.Fatalf("ожидалась ошибка согласования по роду, получено: %v", err)
 	}
 
-	_, err = parseSource(t, `
+	_, err = parseSourceWarn(t, `
 абстрактная класс Фигура
 {
     площадь(): Действительное

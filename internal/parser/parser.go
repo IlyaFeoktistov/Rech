@@ -58,6 +58,10 @@ type Parser struct {
 	tokens []lexer.Token
 	pos    int
 
+	// warnings - рассогласованные модификаторы (softAgree): предупреждения,
+	// не ошибки.
+	warnings []error
+
 	// externParams - разбираются параметры внешней функции: "..." без
 	// имени (вариативная C-функция) допустим.
 	externParams bool
@@ -729,6 +733,7 @@ func (p *Parser) ParseProgram() (*ast.Program, error) {
 			prog.Functions = append(prog.Functions, &ast.FunctionDecl{Name: entryPointName, Body: topLevelStmts})
 		}
 	}
+	prog.Warnings = p.warnings
 	return prog, nil
 }
 
@@ -943,8 +948,8 @@ func (p *Parser) parseEntity() (*ast.EntityDecl, error) {
 			want = "абстрактный"
 		}
 		if abstractTok.Value != want {
-			return nil, errAt(abstractTok.Line, abstractTok.Col, CodeModifierAgree, "перед %q модификатор согласуется по роду", kw.Value).
-				WithHint("ожидалось %q, получено %q", want, abstractTok.Value)
+			p.softAgree(errAt(abstractTok.Line, abstractTok.Col, CodeModifierAgree, "перед %q модификатор согласуется по роду", kw.Value).
+				WithHint("ожидалось %q, получено %q", want, abstractTok.Value))
 		}
 	}
 
@@ -1094,9 +1099,7 @@ func (p *Parser) parseEntity() (*ast.EntityDecl, error) {
 			// текущего.
 			if p.peekAt(1).Type == lexer.KwConst {
 				visTok := p.advance()
-				if err := checkConstVisibilityAgreement(visTok); err != nil {
-					return nil, diagnostics.Wrap(err, "%s %q", label, name.Value)
-				}
+				p.softAgree(checkConstVisibilityAgreement(visTok))
 				c, err := p.parseConstDecl()
 				if err != nil {
 					return nil, diagnostics.Wrap(err, "%s %q", label, name.Value)

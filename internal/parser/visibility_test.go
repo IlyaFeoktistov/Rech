@@ -27,7 +27,7 @@ func TestParseProtectedFieldAgreesWithFieldGender(t *testing.T) {
 }
 
 func TestParseProtectedFieldWrongGenderRejected(t *testing.T) {
-	_, err := parseSource(t, `
+	_, err := parseSourceWarn(t, `
 сущность Животное
 {
     имеет:

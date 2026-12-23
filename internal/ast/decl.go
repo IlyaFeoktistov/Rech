@@ -15,6 +15,9 @@ type Node interface {
 // Program - корень дерева: список объявленных функций и сущностей одного
 // файла, плюс импорты из других файлов.
 type Program struct {
+	// Warnings - предупреждения разбора (рассогласованный модификатор):
+	// сборку не останавливают.
+	Warnings       []error
 	Functions      []*FunctionDecl
 	Entities       []*EntityDecl
 	Uses           []*UseDecl
