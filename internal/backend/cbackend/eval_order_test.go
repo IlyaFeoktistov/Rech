@@ -107,6 +107,9 @@ func runGeneratedC(t *testing.T, src string, libs ...string) string {
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), пути - файлы этого теста.
 	args := append([]string{cPath, "-o", binPath, "-lgc", "-lm"}, libs...)
 	if msg, err := exec.Command(ccPath, args...).CombinedOutput(); err != nil {
+		if dep := missingTestDependency(string(msg)); dep != "" {
+			t.Skipf("на машине нет %s", dep)
+		}
 		t.Fatalf("не собирается: %v\n%s", err, msg)
 	}
 	// #nosec G204 -- binPath только что собран этим тестом.
@@ -116,4 +119,22 @@ func runGeneratedC(t *testing.T, src string, libs ...string) string {
 	}
 	// Вывод программы на Windows - с \r\n.
 	return strings.TrimSpace(strings.ReplaceAll(string(got), "\r\n", "\n"))
+}
+
+// missingTestDependency - библиотека, которой нет на машине (заголовок не
+// найден или линковщик не нашёл -l<имя>), по выводу компилятора C; "" -
+// ошибка другая. Такой тест пропускается, а не падает: OpenSSL/SQLite
+// стоят не везде (Windows без MSYS2).
+func missingTestDependency(output string) string {
+	for _, dep := range []struct{ marker, name string }{
+		{"openssl/ssl.h", "OpenSSL"},
+		{"-lssl", "OpenSSL"},
+		{"sqlite3.h", "SQLite"},
+		{"-lsqlite3", "SQLite"},
+	} {
+		if strings.Contains(output, dep.marker) && (strings.Contains(output, "No such file") || strings.Contains(output, "cannot find") || strings.Contains(output, "not found")) {
+			return dep.name
+		}
+	}
+	return ""
 }
