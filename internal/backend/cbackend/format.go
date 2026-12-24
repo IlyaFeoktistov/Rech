@@ -77,10 +77,10 @@ func printedLabel(ctx *irGenCtx, typ valueType) (string, bool) {
 		if !ctx.entityIsRef(typ.entity) {
 			kind = "структура"
 		}
-		return fmt.Sprintf("[%s]<%s>", kind, escapeCString(typ.entity)), true
+		return fmt.Sprintf("[%s]<%s>", kind, escapeCString(ctx.display(typ.entity))), true
 	}
 	if typ.kind == kindArray {
-		return fmt.Sprintf("[массив]<%s>", escapeCString(typ.entity)), true
+		return fmt.Sprintf("[массив]<%s>", escapeCString(ctx.display(typ.entity))), true
 	}
 	return "", false
 }

@@ -15,6 +15,9 @@ import (
 // ключевое слово, нераспознанный идентификатор).
 func (d *doc) hover(line, col int) (string, bool) {
 	text, ok := d.hoverText(line, col)
+	if d.irProg != nil {
+		text = d.irProg.Display(text)
+	}
 	return ir.DisplayTypes(text), ok
 }
 

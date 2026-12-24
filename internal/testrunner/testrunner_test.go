@@ -3,7 +3,10 @@ package testrunner
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/IlyaFeoktistov/Rech/internal/testprogs"
 )
 
 func write(t *testing.T, path, src string) {
@@ -122,5 +125,29 @@ func TestRunAcrossDirectory(t *testing.T) {
 	}
 	if passed != 1 {
 		t.Fatalf("ожидался ровно один пройденный тест, получено %d", passed)
+	}
+}
+
+// Многофайловые программы internal/testprogs через interp (с линковкой
+// модулей); cbackend - TestGeneratedProjectsMatchExpectedOutput.
+func TestRunProjectsMatchExpectedOutput(t *testing.T) {
+	projects, err := testprogs.Projects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range projects {
+		t.Run(p.Name, func(t *testing.T) {
+			entry, err := p.Write(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := RunFile(entry)
+			if r.Err != nil {
+				t.Fatal(r.Err)
+			}
+			if got := strings.TrimSpace(r.Stdout); got != p.Want {
+				t.Fatalf("получено:\n%s\nожидалось:\n%s", got, p.Want)
+			}
+		})
 	}
 }

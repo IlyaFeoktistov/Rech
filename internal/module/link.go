@@ -139,6 +139,7 @@ func (p *Program) Link() (*ast.Program, error) {
 			allVars[v.Name] = true
 		}
 	}
+	displayNames := map[string]string{}
 	for _, m := range p.Modules {
 		names := buildNames(m, p.Entry)
 		r := &rewriter{names: names, allEnums: allEnums, allConsts: allConsts, allVars: allVars}
@@ -274,28 +275,35 @@ func (p *Program) Link() (*ast.Program, error) {
 		// ссылаются.
 		// У entry переименовываются только объявления с именем встроенного
 		// (см. mangledName).
+		rename := func(name string) string {
+			mangled := mangledName(m, p.Entry, name)
+			if mangled != name {
+				displayNames[mangled] = name
+			}
+			return mangled
+		}
 		for _, fn := range m.AST.Functions {
-			fn.Name = mangledName(m, p.Entry, fn.Name)
+			fn.Name = rename(fn.Name)
 		}
 		for _, ent := range m.AST.Entities {
-			ent.Name = mangledName(m, p.Entry, ent.Name)
+			ent.Name = rename(ent.Name)
 			for i := range ent.States {
-				ent.States[i].TypeName = mangledName(m, p.Entry, ent.States[i].TypeName)
+				ent.States[i].TypeName = rename(ent.States[i].TypeName)
 			}
 		}
 		// ExternFuncDecl.Alias переименовывается тем же принципом - CName
 		// (настоящий C-символ) не трогается, переименовывается только
 		// Rech-facing имя, под которым функция видна в остальном коде.
 		for _, ext := range m.AST.ExternFuncs {
-			ext.Alias = mangledName(m, p.Entry, ext.Alias)
+			ext.Alias = rename(ext.Alias)
 		}
 		// ExternEntityDecl.Alias - тот же принцип: CName не трогается.
 		for _, extEnt := range m.AST.ExternEntities {
-			extEnt.Alias = mangledName(m, p.Entry, extEnt.Alias)
+			extEnt.Alias = rename(extEnt.Alias)
 		}
 	}
 
-	merged := &ast.Program{}
+	merged := &ast.Program{DisplayNames: unambiguousDisplayNames(displayNames, p.Modules)}
 	for _, m := range p.Modules {
 		merged.Warnings = append(merged.Warnings, diagnostics.StampFile(m.AST.Warnings, m.Path)...)
 		merged.Functions = append(merged.Functions, m.AST.Functions...)
@@ -330,4 +338,39 @@ func (p *Program) Link() (*ast.Program, error) {
 		merged.Synonyms = append(merged.Synonyms, m.AST.Synonyms...)
 	}
 	return merged, nil
+}
+
+// unambiguousDisplayNames - displayNames без тех имён, что после замены
+// совпали бы с другим объявлением программы (одноимённые сущности двух
+// файлов): там остаётся имя после линковки, иначе их не различить.
+func unambiguousDisplayNames(displayNames map[string]string, modules []*Module) map[string]string {
+	count := map[string]int{}
+	for _, m := range modules {
+		for _, fn := range m.AST.Functions {
+			count[displayOf(displayNames, fn.Name)]++
+		}
+		for _, ent := range m.AST.Entities {
+			count[displayOf(displayNames, ent.Name)]++
+		}
+		for _, ext := range m.AST.ExternFuncs {
+			count[displayOf(displayNames, ext.Alias)]++
+		}
+		for _, extEnt := range m.AST.ExternEntities {
+			count[displayOf(displayNames, extEnt.Alias)]++
+		}
+	}
+	out := make(map[string]string, len(displayNames))
+	for mangled, name := range displayNames {
+		if count[name] == 1 {
+			out[mangled] = name
+		}
+	}
+	return out
+}
+
+func displayOf(displayNames map[string]string, name string) string {
+	if d, ok := displayNames[name]; ok {
+		return d
+	}
+	return name
 }

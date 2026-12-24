@@ -108,3 +108,22 @@ func Wrap(err error, format string, args ...any) error {
 func WithPos(err error, pos Position) error {
 	return WrapAt(err, pos, "")
 }
+
+// MapText применяет f к тексту и подсказке каждой диагностики в err (одна
+// *Diagnostic или *Bag); прочие ошибки - без изменений.
+func MapText(err error, f func(string) string) error {
+	var bag *Bag
+	if errors.As(err, &bag) {
+		for _, d := range bag.diags {
+			d.Message, d.Hint = f(d.Message), f(d.Hint)
+		}
+		return err
+	}
+	var d *Diagnostic
+	if errors.As(err, &d) {
+		cp := *d
+		cp.Message, cp.Hint = f(cp.Message), f(cp.Hint)
+		return &cp
+	}
+	return err
+}

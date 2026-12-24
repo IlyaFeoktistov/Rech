@@ -187,7 +187,7 @@ func exceptionRuntimeCode(ctx *irGenCtx) string {
 
 		fmt.Fprintf(&sb, "static const char *%s[%d] = {\n", typeNamesVar, len(ctx.excTypeNames))
 		for i, name := range ctx.excTypeNames {
-			fmt.Fprintf(&sb, "    [%d] = \"%s\",\n", i, escapeCString(name))
+			fmt.Fprintf(&sb, "    [%d] = \"%s\",\n", i, escapeCString(ctx.display(name)))
 		}
 		sb.WriteString("};\n\n")
 	}

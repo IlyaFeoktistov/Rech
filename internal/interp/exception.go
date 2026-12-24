@@ -27,6 +27,9 @@ type thrownException struct {
 	// isPanic - брошенное значение - "Паника" или наследник ("выбросить"
 	// своей паники): непойманное печатается как паника, без имени типа.
 	isPanic bool
+	// typeName - имя типа для сообщения, как в исходнике ("" - имя
+	// значения).
+	typeName string
 }
 
 // newSystemException строит thrownException для системного исключения
@@ -55,7 +58,11 @@ func (e *thrownException) Error() string {
 	if e.isPanic {
 		return rtmsg.PanicPrefix + msg + traceSuffix(e.trace)
 	}
-	return rtmsg.PanicPrefix + rtmsg.UncaughtExceptionFormat(e.value.Obj.typeName, msg) + traceSuffix(e.trace)
+	typeName := e.typeName
+	if typeName == "" {
+		typeName = e.value.Obj.typeName
+	}
+	return rtmsg.PanicPrefix + rtmsg.UncaughtExceptionFormat(typeName, msg) + traceSuffix(e.trace)
 }
 
 // isA - "относится к": typeName == target, или один из предков typeName по
@@ -89,7 +96,7 @@ func (in *Interp) execThrowStmt(s *ir.ThrowStmt, env *Env, cc *callCtx) (ctrl, e
 	if err != nil {
 		return ctrl{}, err
 	}
-	return ctrl{}, &thrownException{value: v, isPanic: in.isA(v.Obj.typeName, rtmsg.PanicEntity)}
+	return ctrl{}, &thrownException{value: v, isPanic: in.isA(v.Obj.typeName, rtmsg.PanicEntity), typeName: in.display(v.Obj.typeName)}
 }
 
 // execTryStmt - "попытаться { ... } поймать(<имя>: <Тип>[|<Тип>...]) { ... }".

@@ -244,8 +244,10 @@ type irGenCtx struct {
 	// неиспользуемые jmp_buf-хелперы - принято ради простоты одного гейта).
 	// tryCounter - счётчик для уникальных имён C-переменных вложенных
 	// "попытаться" (см. generateIRTryStmt).
-	excTypeIDs     map[string]int
-	excTypeNames   []string
+	excTypeIDs   map[string]int
+	excTypeNames []string
+	// prog - программа целиком (display - имена из исходника).
+	prog           *ir.Program
 	excIsaTable    [][]bool
 	usesExceptions bool
 	tryCounter     int
@@ -692,6 +694,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		generics[g.Name] = true
 	}
 	ctx := &irGenCtx{
+		prog:                  prog,
 		release:               prog.Release,
 		entities:              entities,
 		generics:              generics,
@@ -965,7 +968,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			dest.WriteString(collections.ListCollectionCode(elemC, structC,
 				mangleMethod(g.Name, "добавить"), mangleMethod(g.Name, "получить"), mangleMethod(g.Name, "установить"),
 				mangleMethod(g.Name, "удалить"), mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"),
-				mangleMethod(g.Name, "первый"), mangleMethod(g.Name, "последний"), escapeCString(rtmsg.IndexOutOfRange(g.Name))))
+				mangleMethod(g.Name, "первый"), mangleMethod(g.Name, "последний"), escapeCString(ctx.display(rtmsg.IndexOutOfRange(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			if g.Equatable {
 				dest.WriteString(listEqualCCode(ctx, g))
@@ -980,14 +983,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			structC := mangleType(g.Name)
 			dest.WriteString(collections.StackCollectionCode(elemC, structC,
 				mangleMethod(g.Name, "положить"), mangleMethod(g.Name, "снять"), mangleMethod(g.Name, "верх"),
-				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(rtmsg.EmptyStackOp(g.Name))))
+				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(ctx.display(rtmsg.EmptyStackOp(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			writeToListCode(&toListCode, generics, "stack", g, "значения", g.ElemType)
 		case "Очередь":
 			structC := mangleType(g.Name)
 			dest.WriteString(collections.QueueCollectionCode(elemC, structC,
 				mangleMethod(g.Name, "добавить"), mangleMethod(g.Name, "извлечь"), mangleMethod(g.Name, "первый"),
-				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(rtmsg.EmptyQueueOp(g.Name))))
+				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(ctx.display(rtmsg.EmptyQueueOp(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			writeToListCode(&toListCode, generics, "queue", g, "значения", g.ElemType)
 		case "Словарь":
@@ -1000,7 +1003,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			dest.WriteString(collections.DictCollectionCode(keyC, elemC, structC,
 				mangleMethod(g.Name, "установить"), mangleMethod(g.Name, "получить"), mangleMethod(g.Name, "содержит"),
 				mangleMethod(g.Name, "удалить"), mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"),
-				escapeCString(rtmsg.DictKeyNotFound(g.Name)), isStringKey))
+				escapeCString(ctx.display(rtmsg.DictKeyNotFound(g.Name))), isStringKey))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			writeToListCode(&toListCode, generics, "dictKeys", g, "ключи", g.KeyType)
 			writeToListCode(&toListCode, generics, "dictValues", g, "значения", g.ElemType)

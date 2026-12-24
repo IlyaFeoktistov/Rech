@@ -31,6 +31,9 @@ type Program struct {
 	// *diagnostics.Diagnostic с Severity Warning (ir не зависит от пакета
 	// diagnostics, поэтому здесь - error).
 	Warnings []error
+	// DisplayNames - имя после линковки модулей -> имя из исходника (см.
+	// ast.Program.DisplayNames, Program.Display).
+	DisplayNames map[string]string
 	// Nullables - конкретные "?Тип", встретившиеся в программе, без
 	// повторов - см. package doc NullableInstantiation.
 	Nullables []NullableInstantiation

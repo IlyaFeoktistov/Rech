@@ -52,7 +52,7 @@ func generateIRShowExpr(ctx *irGenCtx, t ir.Type, cExpr string) string {
 		// безобидна.
 		inner := ctx.nullableInner[t.Entity]
 		return fmt.Sprintf(`if ((%[1]s).has) { %[2]s; } else { printf("Ничто (%[3]s)"); }`,
-			cExpr, generateIRShowExpr(ctx, inner, "("+cExpr+").value"), escapeCString(t.String()))
+			cExpr, generateIRShowExpr(ctx, inner, "("+cExpr+").value"), escapeCString(ctx.display(t.String())))
 	case ir.KindArray:
 		// Блок, как и у KindNullable: массив вычисляется один раз во
 		// временную переменную, элементы - по порядку.
@@ -60,7 +60,7 @@ func generateIRShowExpr(ctx *irGenCtx, t ir.Type, cExpr string) string {
 		tmp := fmt.Sprintf("rech_show%d", ctx.chainTmpCounter)
 		a := ctx.arrays[t.Entity]
 		return fmt.Sprintf(`{ %[1]s %[2]s = %[3]s; printf("%[4]s ["); for (long long %[2]s_i = 0; %[2]s_i < %[5]d; %[2]s_i++) { if (%[2]s_i > 0) printf(", "); %[6]s; } printf("]"); }`,
-			mangleType(t.Entity), tmp, cExpr, escapeCString(t.String()), a.Len, generateIRShowExpr(ctx, a.Elem, tmp+".a["+tmp+"_i]"))
+			mangleType(t.Entity), tmp, cExpr, escapeCString(ctx.display(t.String())), a.Len, generateIRShowExpr(ctx, a.Elem, tmp+".a["+tmp+"_i]"))
 	case ir.KindAny:
 		// Содержимое и его тип (interp showValue - тот же текст).
 		ctx.usesAnyText, ctx.usesCast, ctx.usesAnyShow = true, true, true
@@ -87,7 +87,7 @@ func generateIREntityShowFunc(ctx *irGenCtx, ent *ir.Entity) string {
 		op = "->"
 	}
 	fmt.Fprintf(&sb, "static void %s(%s v) {\n", showFuncName(ent.Name), paramType)
-	fmt.Fprintf(&sb, "    printf(\"%s { \");\n", escapeCString(ent.Name))
+	fmt.Fprintf(&sb, "    printf(\"%s { \");\n", escapeCString(ctx.display(ent.Name)))
 	for i, f := range ent.Fields {
 		if i > 0 {
 			sb.WriteString("    printf(\", \");\n")
@@ -116,7 +116,7 @@ func generateIRGenericShowFunc(ctx *irGenCtx, g ir.GenericInstantiation) string 
 	}
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "static void %s(%s *v) {\n", showFuncName(g.Name), mangleType(g.Name))
-	fmt.Fprintf(&sb, "    printf(\"%s [\");\n", escapeCString(g.Name))
+	fmt.Fprintf(&sb, "    printf(\"%s [\");\n", escapeCString(ctx.display(g.Name)))
 	sb.WriteString("    for (long long i = 0; i < v->len; i++) {\n")
 	sb.WriteString("        if (i > 0) printf(\", \");\n")
 	fmt.Fprintf(&sb, "        %s;\n", generateIRShowExpr(ctx, g.ElemType, "v->data[i]"))
@@ -131,7 +131,7 @@ func generateIRGenericShowFunc(ctx *irGenCtx, g ir.GenericInstantiation) string 
 func generateIRDictShowFunc(ctx *irGenCtx, g ir.GenericInstantiation) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "static void %s(%s *v) {\n", showFuncName(g.Name), mangleType(g.Name))
-	fmt.Fprintf(&sb, "    printf(\"%s {\");\n", escapeCString(g.Name))
+	fmt.Fprintf(&sb, "    printf(\"%s {\");\n", escapeCString(ctx.display(g.Name)))
 	sb.WriteString("    bool rech_show_first = true;\n")
 	sb.WriteString("    for (long long i = 0; i < v->len; i++) {\n")
 	sb.WriteString("        if (v->slots[i].state != 1) continue;\n")
@@ -144,4 +144,13 @@ func generateIRDictShowFunc(ctx *irGenCtx, g ir.GenericInstantiation) string {
 	sb.WriteString("    printf(\"}\");\n")
 	sb.WriteString("}\n\n")
 	return sb.String()
+}
+
+// display - text с именами из исходника вместо имён после линковки модулей
+// (ir.Program.Display) - для строк, которые увидит пользователь.
+func (ctx *irGenCtx) display(text string) string {
+	if ctx.prog == nil {
+		return text
+	}
+	return ctx.prog.Display(text)
 }

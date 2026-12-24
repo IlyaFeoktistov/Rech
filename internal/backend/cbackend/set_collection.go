@@ -23,7 +23,7 @@ func setCollectionCode(ctx *irGenCtx, g ir.GenericInstantiation) string {
 	sb.WriteString(collections.DictCollectionCode(keyC, "bool", structC,
 		put, get, mangleMethod(g.Name, "содержит"),
 		mangleMethod(g.Name, "удалить"), mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"),
-		escapeCString(rtmsg.DictKeyNotFound(g.Name)), g.KeyType.Kind == ir.KindString))
+		escapeCString(ctx.display(rtmsg.DictKeyNotFound(g.Name))), g.KeyType.Kind == ir.KindString))
 	sb.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 	fmt.Fprintf(&sb, "static void %s(%s *this_, %s x) {\n    %s(this_, x, true);\n}\n\n", mangleMethod(g.Name, "добавить"), structC, keyC, put)
 	// "равен": одинаковые наборы элементов (значения - всегда истина).
@@ -37,7 +37,7 @@ func setCollectionCode(ctx *irGenCtx, g ir.GenericInstantiation) string {
 func generateIRSetShowFunc(ctx *irGenCtx, g ir.GenericInstantiation) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "static void %s(%s *v) {\n", showFuncName(g.Name), mangleType(g.Name))
-	fmt.Fprintf(&sb, "    printf(\"%s {\");\n", escapeCString(g.Name))
+	fmt.Fprintf(&sb, "    printf(\"%s {\");\n", escapeCString(ctx.display(g.Name)))
 	sb.WriteString("    bool rech_show_first = true;\n")
 	sb.WriteString("    for (long long i = 0; i < v->len; i++) {\n")
 	sb.WriteString("        if (v->slots[i].state != 1) continue;\n")

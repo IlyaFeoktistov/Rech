@@ -573,6 +573,8 @@ type Interp struct {
 	// nullableInner - ir.Program.Nullables по имени ("?Тип" -> Тип) -
 	// нужно FFI, чтобы узнать сигнатуру "?Вызываемый(...)" (ffi_callback.go).
 	nullableInner map[string]ir.Type
+	// prog - программа целиком (display - имена из исходника).
+	prog *ir.Program
 	// ffiLibraries/ffiLibraryPaths - ir.Program.FFILibraries/
 	// FFILibraryPaths ("сборка.библиотеки"/"путь_библиотек" .rechproj,
 	// если он есть) - нужно только ffi.go (resolveFFISymbol).
@@ -716,6 +718,7 @@ func newInterp(prog *ir.Program, out io.Writer, stdin io.Reader) (*Interp, *ir.F
 		pointerElemTypes: map[string]ir.Type{},
 		callableSigs:     map[string]ir.CallableSig{},
 		nullableInner:    map[string]ir.Type{},
+		prog:             prog,
 	}
 	for _, n := range prog.Nullables {
 		in.nullableInner[n.Name] = n.Inner
@@ -973,4 +976,13 @@ func (in *Interp) execBlock(stmts []ir.Stmt, env *Env, cc *callCtx) (ctrl, error
 		}
 	}
 	return ctrl{}, nil
+}
+
+// display - text с именами из исходника вместо имён после линковки модулей
+// (ir.Program.Display) - для того, что увидит пользователь.
+func (in *Interp) display(text string) string {
+	if in.prog == nil {
+		return text
+	}
+	return in.prog.Display(text)
 }

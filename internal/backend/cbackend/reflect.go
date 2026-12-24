@@ -470,7 +470,7 @@ func primitiveReflectDescriptors() string {
 func nullableReflectDescriptors(prog *ir.Program) string {
 	var sb strings.Builder
 	for _, nb := range prog.Nullables {
-		fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n", reflectMetaName(nb.Name), escapeCString(nb.Name))
+		fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n", reflectMetaName(nb.Name), escapeCString(prog.Display(nb.Name)))
 	}
 	if len(prog.Nullables) > 0 {
 		sb.WriteString("\n")
@@ -640,7 +640,7 @@ func reflectCheckedUnboxExprCode(ctx *irGenCtx, t ir.Type, anyExpr string) strin
 	if t.Kind == ir.KindInterface {
 		implCount := len(ctx.interfaceImplementors[t.Entity])
 		checked := fmt.Sprintf("rech_unbox_check_iface(%s, %s, %d, \"%s\")",
-			anyExpr, interfaceImplementorsArrayName(t.Entity), implCount, escapeCString(t.Entity))
+			anyExpr, interfaceImplementorsArrayName(t.Entity), implCount, escapeCString(ctx.display(t.Entity)))
 		return reflectUnboxExprCode(ctx, t, checked)
 	}
 	if t.Kind == ir.KindAny {
@@ -1039,7 +1039,7 @@ func (g *reflectGen) ensureGeneric(t ir.Type, gi ir.GenericInstantiation) error 
 		}
 	}
 	fmt.Fprintf(&g.code, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n",
-		reflectMetaVarFor(t), escapeCString(t.Entity))
+		reflectMetaVarFor(t), escapeCString(g.ctx.display(t.Entity)))
 	return nil
 }
 
@@ -1356,7 +1356,7 @@ func (g *reflectGen) typeDescriptorCode(ent *ir.Entity, ems []effectiveReflectMe
 	}
 
 	fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", %s, %d, %s, %d, %s, %d, %s, %s, %d, \"%s\", %t};\n\n",
-		metaName, escapeCString(ent.Name), fieldsArr, len(ent.Fields), methodsArr, len(ems), reflectCtorName(ent.Name), ctorParamCount,
+		metaName, escapeCString(g.ctx.display(ent.Name)), fieldsArr, len(ent.Fields), methodsArr, len(ems), reflectCtorName(ent.Name), ctorParamCount,
 		base, interfacesArr, len(ifaceNames), escapeCString(ent.Tag), !g.ctx.entityIsRef(ent.Name))
 	return sb.String()
 }
