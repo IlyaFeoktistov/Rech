@@ -1,13 +1,12 @@
 name: CI
 
 # Гоняется на каждый PR (обязательный статус-чек для ветки main - см.
-# RELEASING.md, "Ветки и PR") и на push в любую НЕ-main ветку (main
-# защищена - прямой push в неё запрещён, см. тот же файл).
+# RELEASING.md, "Ветки и PR") и вручную (Actions -> CI -> Run workflow).
+# Не на push в ветку: у ветки с открытым PR это второй такой же прогон,
+# а macOS-раннеров и так не хватает.
 on:
   pull_request:
-  push:
-    branches-ignore:
-      - main
+  workflow_dispatch:
 
 jobs:
   # Сам компилятор rech - чистый Go (cgo нигде не используется, см.
