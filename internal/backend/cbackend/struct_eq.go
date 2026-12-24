@@ -64,21 +64,29 @@ func generateIRStructEqFunc(ctx *irGenCtx, ent *ir.Entity) string {
 	}
 	sb.WriteString("    return true")
 	for _, f := range ent.Fields {
-		aExpr := "a." + mangleField(f.Name)
-		bExpr := "b." + mangleField(f.Name)
-		switch {
-		case f.Type == ir.TypeString:
-			ctx.usesStrCmp = true
-			fmt.Fprintf(&sb, "\n        && strcmp(%s, %s) == 0", aExpr, bExpr)
-		case f.Type.Kind == ir.KindEntity && !ctx.entityIsRef(f.Type.Entity):
-			fmt.Fprintf(&sb, "\n        && %s(%s, %s)", structEqFuncName(f.Type.Entity), aExpr, bExpr)
-		case f.Type == ir.TypeDecimal:
-			ctx.usesDecimal = true
-			fmt.Fprintf(&sb, "\n        && rech_dec_cmp(%s, %s) == 0", aExpr, bExpr)
-		default:
-			fmt.Fprintf(&sb, "\n        && (%s == %s)", aExpr, bExpr)
-		}
+		fmt.Fprintf(&sb, "\n        && %s", structFieldEqExpr(ctx, f.Type, "a."+mangleField(f.Name), "b."+mangleField(f.Name)))
 	}
 	sb.WriteString(";\n}\n\n")
 	return sb.String()
+}
+
+// structFieldEqExpr - C-выражение равенства значений a и b типа t (поля
+// структуры): строки - по содержимому, вложенная структура - её функцией,
+// Значение - rech_any_eq.
+func structFieldEqExpr(ctx *irGenCtx, t ir.Type, a, b string) string {
+	switch {
+	case t == ir.TypeString:
+		ctx.usesStrCmp = true
+		return fmt.Sprintf("strcmp(%s, %s) == 0", a, b)
+	case t.Kind == ir.KindEntity && !ctx.entityIsRef(t.Entity):
+		return fmt.Sprintf("%s(%s, %s)", structEqFuncName(t.Entity), a, b)
+	case t == ir.TypeDecimal:
+		ctx.usesDecimal = true
+		return fmt.Sprintf("rech_dec_cmp(%s, %s) == 0", a, b)
+	case t.Kind == ir.KindAny:
+		ctx.usesAnyEq = true
+		return fmt.Sprintf("rech_any_eq(%s, %s)", a, b)
+	default:
+		return fmt.Sprintf("(%s == %s)", a, b)
+	}
 }

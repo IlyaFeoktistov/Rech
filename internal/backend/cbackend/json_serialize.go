@@ -37,6 +37,15 @@ func jsonSerializeRuntimeCode(ctx *irGenCtx, prog *ir.Program, targets []ir.Type
 			return "", err
 		}
 	}
+	if ctx.usesJSONAny {
+		// Всё, что может лежать внутри Значение: rech_json_serialize_any
+		// (jsonAnyDispatchCode) зовёт их по дескриптору типа.
+		for _, t := range append([]ir.Type{ir.TypeInt, ir.TypeFloat, ir.TypeFloat32, ir.TypeDecimal, ir.TypeString, ir.TypeBool}, prog.JSONAnyTypes...) {
+			if err := g.ensure(t); err != nil {
+				return "", err
+			}
+		}
+	}
 	var sb strings.Builder
 	sb.WriteString(jsonSerializeBufCode)
 	sb.WriteString(g.code.String())
@@ -90,6 +99,12 @@ func (g *jsonSerializerGen) ensure(t ir.Type) error {
 	}
 	g.generated[key] = true
 
+	if t.Kind == ir.KindAny {
+		// Определение - jsonAnyDispatchCode, после дескрипторов рефлексии.
+		g.ctx.usesJSONAny = true
+		g.code.WriteString("static void rech_json_serialize_any(rech_any_t v, rech_json_sb *sb);\n\n")
+		return nil
+	}
 	if name, ok := jsonPrimitiveSerializers[t.Kind]; ok {
 		g.code.WriteString(jsonPrimitiveSerializerCode(name, t))
 		return nil
@@ -110,11 +125,15 @@ func (g *jsonSerializerGen) ensure(t ir.Type) error {
 	if t.Kind != ir.KindEntity {
 		return fmt.Errorf("генерация C из IR: \"сериализовать JSON\" для неподдержанного типа %s", t)
 	}
-	if gi, ok := g.generics[t.Entity]; ok && gi.Template == "Список" {
+	if gi, ok := g.generics[t.Entity]; ok && (gi.Template == "Список" || gi.Template == "Словарь") {
 		if err := g.ensure(gi.ElemType); err != nil {
 			return err
 		}
-		g.code.WriteString(g.jsonListSerializerCode(gi))
+		if gi.Template == "Словарь" {
+			g.code.WriteString(g.jsonDictSerializerCode(gi))
+		} else {
+			g.code.WriteString(g.jsonListSerializerCode(gi))
+		}
 		return nil
 	}
 	ent, ok := g.ctx.entities[t.Entity]
@@ -137,6 +156,7 @@ var jsonPrimitiveSerializers = map[ir.TypeKind]string{
 	ir.KindDecimal: "rech_json_serialize_decimal",
 	ir.KindString:  "rech_json_serialize_string",
 	ir.KindBool:    "rech_json_serialize_bool",
+	ir.KindAny:     "rech_json_serialize_any",
 }
 
 func jsonSerializerNameFor(t ir.Type) string {
@@ -210,6 +230,30 @@ func (g *jsonSerializerGen) jsonListSerializerCode(gi ir.GenericInstantiation) s
 }
 
 `, "rech_json_serialize_"+transliterate(gi.Name), listC, elemSerializer)
+}
+
+// jsonDictSerializerCode - Словарь<Строка, T> как JSON-объект, ключи в
+// порядке вставки (записи slots с state 1).
+func (g *jsonSerializerGen) jsonDictSerializerCode(gi ir.GenericInstantiation) string {
+	return fmt.Sprintf(`static void %[1]s(%[2]s *v, rech_json_sb *sb) {
+    rech_json_sb_putc(sb, '{');
+    int first = 1;
+    for (long long i = 0; i < v->len; i++) {
+        if (v->slots[i].state != 1) {
+            continue;
+        }
+        if (!first) {
+            rech_json_sb_putc(sb, ',');
+        }
+        first = 0;
+        rech_json_sb_put_escaped(sb, v->slots[i].key);
+        rech_json_sb_putc(sb, ':');
+        %[3]s(v->slots[i].value, sb);
+    }
+    rech_json_sb_putc(sb, '}');
+}
+
+`, "rech_json_serialize_"+transliterate(gi.Name), mangleType(gi.Name), jsonSerializerNameFor(gi.ElemType))
 }
 
 func (g *jsonSerializerGen) jsonEntitySerializerCode(ent *ir.Entity) string {

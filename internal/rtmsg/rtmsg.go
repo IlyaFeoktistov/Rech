@@ -355,6 +355,13 @@ func JSONFieldMissing(field string) string {
 // исполнения) без рантайм-форматирования на стороне C.
 const JSONValueMismatch = "разобрать JSON: значение имеет несовместимый тип"
 
+// JSONNotSerializable - "сериализовать JSON": внутри Значение лежит
+// значение типа typeName, которое в JSON не переводится (паника
+// НеверныйАргумент).
+func JSONNotSerializable(typeName string) string {
+	return "сериализовать JSON: значение типа " + typeName + " не переводится в JSON"
+}
+
 // XMLParseError/XMLFieldMissing/XMLValueMismatch - те же роли, что
 // JSONParseError/JSONFieldMissing/JSONValueMismatch выше, для "разобрать
 // XML"/"сериализовать XML" - отдельные сообщения (не общие с JSON), чтобы

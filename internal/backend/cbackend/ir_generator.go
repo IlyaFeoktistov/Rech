@@ -322,7 +322,10 @@ type irGenCtx struct {
 	// usesAnyShow - "показать" у "Значение" (rech_any_show, any_value.go);
 	// reflectDescribed - сущности/коллекции, получившие дескриптор
 	// (reflectRuntimeCode) - только их rech_any_show узнаёт по v.type.
-	usesAnyShow      bool
+	usesAnyShow bool
+	// usesJSONAny - "сериализовать JSON" с Значение внутри
+	// (rech_json_serialize_any, jsonAnyDispatchCode).
+	usesJSONAny      bool
 	reflectDescribed map[string]bool
 
 	// funcRefTrampolines/lambdaFuncsEmitted/callableCode - см.
@@ -2229,6 +2232,10 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	}
 	if prog.UsesReflection {
 		sb.WriteString(anyValueHelpers(ctx, prog))
+	}
+	// После дескрипторов рефлексии - ветка на каждый тип содержимого.
+	if ctx.usesJSONAny {
+		sb.WriteString(jsonAnyDispatchCode(ctx, prog))
 	}
 
 	// concurrency.ThreadPoolCode (runtime/concurrency/threadpool.go) - ДО

@@ -57,6 +57,10 @@ type Program struct {
 	// "сериализовать JSON <выражение>" - тот же принцип, что и
 	// ParseTargets (см. package doc там), но для обратного направления.
 	SerializeTargets []Type
+	// JSONAnyTypes - сущности и коллекции, которые "сериализовать JSON"
+	// переводит в JSON, когда они лежат внутри "Значение" (из тех, что
+	// где-то заворачиваются в Значение); пусто - Значение в JSON не пишется.
+	JSONAnyTypes []Type
 	// XMLParseTargets/XMLSerializeTargets - те же две роли, что
 	// ParseTargets/SerializeTargets, но для "разобрать XML"/"сериализовать
 	// XML" - отдельные списки (не общие с JSON), потому что backend
