@@ -663,6 +663,7 @@ func (a *Analyzer) collectFuncSigs(prog *ast.Program) error {
 	registerNumberBaseFuncs(funcs)
 	registerProcessFuncs(funcs)
 	registerSubprocessFuncs(a.entities, funcs)
+	registerWebSocketFuncs(a.entities, funcs)
 	registerProcMemFuncs(funcs)
 	registerProcRegsFuncs(a.entities, funcs)
 	registerImageCodecFuncs(funcs)
@@ -1312,7 +1313,7 @@ func (a *Analyzer) buildIR(prog *ast.Program) (*ir.Program, error) {
 	// методов и без сценария разделяемой мутации, копирование - естественное
 	// и более предсказуемое поведение, чем ссылка на общий буфер.
 	//
-	// Все десять здесь эмитируются безусловно (в отличие от "Совпадение"/
+	// Все одиннадцать здесь эмитируются безусловно (в отличие от "Совпадение"/
 	// "ЧастьФормы"/... ниже - лениво, только при реальном использовании) -
 	// историческая асимметрия, не связанная с затенением. Шесть из них -
 	// internal/builtins.ShadowableEntityNames - пропускаются, если
@@ -1332,6 +1333,7 @@ func (a *Analyzer) buildIR(prog *ast.Program) (*ir.Program, error) {
 		{Name: "РезультатКоманды", IsStruct: true, Fields: CommandResultFields},
 		{Name: "Регистры", IsStruct: true, Fields: RegistersFields},
 		{Name: dbStateEntityName, IsStruct: true, Fields: DBStateFields},
+		{Name: websocketEntity, IsStruct: true, Fields: WebSocketFields},
 	}
 	for _, ent := range standardEntities {
 		if declaredEntityNames[ent.Name] {

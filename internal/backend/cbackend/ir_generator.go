@@ -2066,6 +2066,11 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// После typedefs (rech_T_n_stroka уже объявлен) - тем же принципом,
 	// что и usesEnv/usesCookies выше.
 	appendCodeIf(&sb, ctx.usesHTTPHeaders, httpwire.HeaderValueHelper(mangleType("?Строка")))
+	// После сокетов с TLS, rech_header_value, rech_bytes_wrap и обёрток
+	// ?Строка/?Список<Байт>.
+	if ctx.usesWebSocket {
+		sb.WriteString(websocketCode())
+	}
 	// Не зависит от typedefs (только sig_atomic_t/int) - можно эмитировать
 	// в любом месте после panicPrototypes, здесь - просто рядом с остальными
 	// небольшими самодостаточными хелперами.

@@ -99,6 +99,7 @@ var builtinTypeBases = map[string]bool{
 	"РезультатКоманды": true,
 	"Регистры":         true,
 	"СостояниеБД":      true,
+	"ВебСокет":         true,
 	"Целое8":           true,
 	"Целое16":          true,
 	"Целое32":          true,

@@ -493,6 +493,13 @@ func ByName(name string) (Func, bool) {
 var ReservedFuncNames = map[string]bool{
 	"запрос":                        true,
 	"запрос_потоком":                true,
+	"открыть_websocket":             true,
+	"принять_websocket":             true,
+	"websocket_отправить":           true,
+	"websocket_отправить_байты":     true,
+	"websocket_получить":            true,
+	"websocket_получить_байты":      true,
+	"websocket_закрыть":             true,
 	"время_как_дата":                true,
 	"дата_как_время":                true,
 	"дату_в_строку":                 true,
@@ -620,6 +627,8 @@ var ReservedEntityNames = map[string]bool{
 	// "СостояниеБД" - тот же довод, что и "RGBЦвет" выше
 	// (internal/semantic/dbstate.go).
 	"СостояниеБД": true,
+	// "ВебСокет" - WebSocket-соединение (internal/semantic/websocket.go).
+	"ВебСокет": true,
 }
 
 // Встроенные паники и исключения (internal/semantic/panic_entities.go,

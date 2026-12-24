@@ -71,6 +71,11 @@ var Modules = map[string][]string{
 		"строка_куки", "значение_заголовка", "значения_заголовка",
 		"разобрать_multipart",
 	},
+	"websocket": {
+		"ВебСокет", "открыть_websocket", "принять_websocket",
+		"websocket_отправить", "websocket_отправить_байты",
+		"websocket_получить", "websocket_получить_байты", "websocket_закрыть",
+	},
 	"http2": {
 		"HTTP2Сессия", "HTTP2Поток", "новая_http2_сессия",
 		"http2_принять_сессию", "http2_закрыть_сессию", "http2_принять_поток",
