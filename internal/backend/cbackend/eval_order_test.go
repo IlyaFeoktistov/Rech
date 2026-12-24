@@ -114,5 +114,6 @@ func runGeneratedC(t *testing.T, src string, libs ...string) string {
 	if err != nil {
 		t.Fatalf("запуск: %v\n%s", err, got)
 	}
-	return strings.TrimSpace(string(got))
+	// Вывод программы на Windows - с \r\n.
+	return strings.TrimSpace(strings.ReplaceAll(string(got), "\r\n", "\n"))
 }

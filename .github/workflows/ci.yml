@@ -41,16 +41,17 @@ jobs:
       - name: Установить bdw-gc (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgc-dev
-      - name: Установить bdw-gc (macOS)
+      - name: Установить bdw-gc и OpenSSL (macOS)
         if: runner.os == 'macOS'
         # CPATH/LIBRARY_PATH - тот же приём, что и в examples-macos ниже:
         # Homebrew на Apple Silicon runner'ах ставит в /opt/homebrew, не в
-        # путь поиска заголовков/библиотек компилятора по умолчанию - без
-        # этого "gc.h: file not found", даже когда bdw-gc уже установлен.
+        # путь поиска заголовков/библиотек компилятора по умолчанию.
+        # openssl@3 - keg-only, его пути отдельно: C-тесты HTTPS/WebSocket
+        # (cbackend) линкуют -lssl -lcrypto.
         run: |
-          brew install bdw-gc
-          echo "CPATH=$(brew --prefix)/include" >> "$GITHUB_ENV"
-          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"
+          brew install bdw-gc openssl@3
+          echo "CPATH=$(brew --prefix openssl@3)/include:$(brew --prefix)/include" >> "$GITHUB_ENV"
+          echo "LIBRARY_PATH=$(brew --prefix openssl@3)/lib:$(brew --prefix)/lib" >> "$GITHUB_ENV"
       - run: go build ./...
       - run: go vet ./...
       - run: go test ./...

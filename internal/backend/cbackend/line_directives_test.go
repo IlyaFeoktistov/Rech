@@ -1,6 +1,8 @@
 package cbackend
 
 import (
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -82,7 +84,7 @@ func TestResolveLineMarkers(t *testing.T) {
 
 func TestResolveCFile(t *testing.T) {
 	got := ResolveCFile(`#line 2 "`+CFilePlaceholder+`"`, "/tmp/прог.c")
-	if got != `#line 2 "/tmp/прог.c"` {
+	if got != "#line 2 "+quotedAbs("/tmp/прог.c") {
 		t.Fatalf("получено %s", got)
 	}
 }
@@ -107,7 +109,7 @@ func TestGenerateDebugAndReleaseTrace(t *testing.T) {
 }
 `
 	dbg := generateFromSrcFile(t, src, "/src/прог.rech", false)
-	for _, want := range []string{`#line 4 "/src/прог.rech"`, `#line 5 "/src/прог.rech"`, `rech_trace_push("секретная_функция")`, "= rech_trace_top;"} {
+	for _, want := range []string{"#line 4 " + quotedAbs("/src/прог.rech"), "#line 5 " + quotedAbs("/src/прог.rech"), `rech_trace_push("секретная_функция")`, "= rech_trace_top;"} {
 		if !strings.Contains(dbg, want) {
 			t.Errorf("отладка: ожидалось %q", want)
 		}
@@ -121,4 +123,14 @@ func TestGenerateDebugAndReleaseTrace(t *testing.T) {
 			t.Errorf("релиз: не ожидалось %q", absent)
 		}
 	}
+}
+
+// quotedAbs - путь в #line так, как его пишет кодогенерация: абсолютный по
+// правилам ОС, в кавычках C ("/src/x" на Windows - "C:\\src\\x").
+func quotedAbs(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	return strconv.Quote(abs)
 }
