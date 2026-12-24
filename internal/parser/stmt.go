@@ -1058,13 +1058,24 @@ func (p *Parser) parseForInitStmt() (*ast.VarDecl, error) {
 // совпадение текста.
 func (p *Parser) parseForEachStmt(kw lexer.Token, key string, name lexer.Token, keyType, varType string) (ast.Stmt, error) {
 	p.advance() // "в"
-	collTok, err := p.expect(lexer.IDENT)
-	if err != nil {
-		return nil, diagnostics.Wrap(err, "после \"в\" в цикле по коллекции ожидалось название коллекции (в предложном падеже)")
-	}
-	lemma, err := p.resolvePrepositionalNoun(collTok)
-	if err != nil {
-		return nil, err
+	var coll ast.Expr
+	if p.cur().Type == lexer.LBRACKET || p.cur().Type == lexer.LPAREN {
+		// Литерал списка или выражение в скобках - без склонения.
+		expr, err := p.parseExpr()
+		if err != nil {
+			return nil, diagnostics.Wrap(err, "после \"в\" в цикле по коллекции")
+		}
+		coll = expr
+	} else {
+		collTok, err := p.expect(lexer.IDENT)
+		if err != nil {
+			return nil, diagnostics.Wrap(err, "после \"в\" в цикле по коллекции ожидалось название коллекции (в предложном падеже), литерал списка или выражение в скобках")
+		}
+		lemma, err := p.resolvePrepositionalNoun(collTok)
+		if err != nil {
+			return nil, err
+		}
+		coll = &ast.Identifier{Name: lemma, Line: collTok.Line}
 	}
 	p.registerNoun(name.Value)
 	p.skipNewlines()
@@ -1077,7 +1088,7 @@ func (p *Parser) parseForEachStmt(kw lexer.Token, key string, name lexer.Token, 
 		Var:        name.Value,
 		KeyType:    keyType,
 		VarType:    varType,
-		Collection: &ast.Identifier{Name: lemma, Line: collTok.Line},
+		Collection: coll,
 		Body:       body,
 		Line:       kw.Line,
 	}, nil

@@ -186,7 +186,7 @@ case_clause    := "когда" case_value { "|" case_value } ":" { sep } stateme
 case_value     := expr | IDENT   (* голое имя типа сущности/интерфейса - сравнение "относится к"
                                     (раздел 6); переменная с тем же именем в области видимости побеждает *)
 for_stmt       := "для" [ type_name ] IDENT "от" expr "до" expr block
-                | "для" [ [ type_name ] IDENT "," ] [ type_name ] IDENT "в" NOUN_PREP block
+                | "для" [ [ type_name ] IDENT "," ] [ type_name ] IDENT "в" ( NOUN_PREP | list_literal | "(" expr ")" ) block
                                              (* type_name - явный тип переменной цикла: у "от...до" - целый
                                                 тип/Байт/Символ (без типа - Целое), у "в" - ровно тип
                                                 ключа/элемента *)
