@@ -53,7 +53,8 @@ func TestTextCodeMatchesGo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	// Вывод программы на Windows - с \r\n.
+	lines := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(out), "\r\n", "\n")), "\n")
 	for i, in := range inputs {
 		wantHex := ""
 		for _, c := range []byte(textutf8.Fix(in)) {
