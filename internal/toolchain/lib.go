@@ -54,7 +54,7 @@ func (*CC) CompileLib(cPath, libPath string, b compiler.CBuild) error {
 	if err != nil {
 		return fmt.Errorf("не удалось прочитать сгенерированный файл %q: %w", cPath, err)
 	}
-	return runCC(b, cPath, libPath, append(LibModeFlags(runtime.GOOS), defaultLinkFlags(src, b)...))
+	return runCC(b, cPath, libPath, append(LibModeFlags(runtime.GOOS), defaultLinkFlags(src, b)...), nil)
 }
 
 // ConsumerLinkFlags - встроенные флаги линковки программы cPath (те же,
