@@ -8,6 +8,7 @@ package semantic
 
 import (
 	"github.com/IlyaFeoktistov/Rech/internal/ast"
+	"github.com/IlyaFeoktistov/Rech/internal/diagnostics"
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
 )
 
@@ -50,7 +51,7 @@ func analyze(prog *ast.Program, noFlowChecks bool) (*ir.Program, error) {
 		inf.found = false
 		irProg, err := analyzeOnce(prog, inf, noFlowChecks)
 		if !inf.found {
-			return irProg, err
+			return withDisplayNames(prog, irProg, err)
 		}
 	}
 	return nil, errNoPos(CodeGenerics, "вывод аргументов типа не сошёлся за %d проходов - укажите аргументы типа явно (\"имя<Тип>(...)\")", maxInferencePasses)
@@ -85,6 +86,7 @@ func analyzeOnce(prog *ast.Program, inf *genericInference, noFlowChecks bool) (*
 		genericConstraints:    constraints,
 		inference:             inf,
 		callablesSeen:         map[string]bool{},
+		displayNames:          prog.DisplayNames,
 	}
 
 	// Интерфейсы - до сущностей: поле/параметр сущности может
@@ -120,4 +122,21 @@ func analyzeOnce(prog *ast.Program, inf *genericInference, noFlowChecks bool) (*
 	}
 	irProg.Warnings = append(append([]error(nil), prog.Warnings...), a.warnings...)
 	return irProg, nil
+}
+
+// withDisplayNames переносит prog.DisplayNames в irProg и переписывает
+// имена после линковки модулей в тексте ошибок и предупреждений - в
+// сообщениях имя такое, как в исходнике.
+func withDisplayNames(prog *ast.Program, irProg *ir.Program, err error) (*ir.Program, error) {
+	if len(prog.DisplayNames) == 0 {
+		return irProg, err
+	}
+	display := func(s string) string { return ir.ReplaceNames(s, prog.DisplayNames) }
+	if irProg != nil {
+		irProg.DisplayNames = prog.DisplayNames
+		for i, w := range irProg.Warnings {
+			irProg.Warnings[i] = diagnostics.MapText(w, display)
+		}
+	}
+	return irProg, diagnostics.MapText(err, display)
 }

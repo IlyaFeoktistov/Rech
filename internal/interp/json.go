@@ -130,7 +130,7 @@ func (in *Interp) jsonExtract(raw any, target ir.Type) (Value, error) {
 		fields := make(map[string]Value, len(ent.Fields))
 		for _, f := range ent.Fields {
 			raw, present := obj[f.JSONKey()]
-			if !present {
+			if !present && f.Type.Kind != ir.KindNullable {
 				return Value{}, in.jsonParseFail(rtmsg.JSONFieldMissing(f.JSONKey()))
 			}
 			v, err := in.jsonExtract(raw, f.Type)
@@ -140,6 +140,16 @@ func (in *Interp) jsonExtract(raw any, target ir.Type) (Value, error) {
 			fields[f.Name] = v
 		}
 		return Value{Type: target, Obj: &entityObj{typeName: target.Entity, fields: fields}}, nil
+	case ir.KindNullable:
+		// null и отсутствующий ключ (raw == nil) - Ничто.
+		if raw == nil {
+			return Value{Type: target}, nil
+		}
+		v, err := in.jsonExtract(raw, in.nullableInner[target.Entity])
+		if err != nil {
+			return Value{}, err
+		}
+		return Value{Type: target, Nullable: &v}, nil
 	default:
 		return Value{}, mismatch()
 	}

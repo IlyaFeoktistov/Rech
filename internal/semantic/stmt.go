@@ -619,7 +619,7 @@ func analyzeStmt(sc *ctx, s ast.Stmt) (ir.Stmt, error) {
 		var receiver ir.Expr
 		if id, typ, bsig, ok := bareStruct(sc, s.Receiver); ok {
 			if !bsig.IsStruct {
-				return nil, errAtLine(s.Line, CodeStmtCheck, "%q - сущность без значения: сначала создайте её (%s = %s %s(...)), поля появляются вместе с объектом", id.Name, id.Name, newWordFor(typ.Entity), typ.Entity)
+				return nil, errAtLine(s.Line, CodeStmtCheck, "%q - сущность без значения: сначала создайте её (%s = %s %s(...)), поля появляются вместе с объектом", id.Name, id.Name, sc.a.newWordFor(typ.Entity), typ.Entity)
 			}
 			bareName, receiver = id.Name, &ir.Identifier{Name: id.Name, Type: typ}
 		} else {

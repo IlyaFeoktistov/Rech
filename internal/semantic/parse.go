@@ -130,6 +130,12 @@ func structCompatible(entities map[string]entitySig, t ir.Type, seen map[string]
 	switch t.Kind {
 	case ir.KindInt, ir.KindFloat32, ir.KindFloat, ir.KindString, ir.KindBool, ir.KindDecimal:
 		return nil
+	case ir.KindNullable:
+		// JSON: null и отсутствующий ключ - Ничто. XML/YAML - пока нет.
+		if format != "JSON" {
+			return errNoPos(CodeBuiltinTarget, "%s не поддержан как цель разбора %s (только примитивы, сущности/структуры и Список<T>)", t, format)
+		}
+		return structCompatible(entities, entities[t.Entity].ElemType, seen, format, parsing)
 	case ir.KindEntity:
 		sig, ok := entities[t.Entity]
 		if !ok {

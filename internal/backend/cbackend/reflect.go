@@ -440,6 +440,10 @@ func primitiveReflectDescriptors() string {
 		fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n", reflectMetaName(name), escapeCString(name))
 	}
 	fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n", reflectMetaName(reflectPustoName), escapeCString(reflectPustoName))
+	// Объявленный тип поля/параметра "Значение" (тип_поля и т. п.); само
+	// значение этого типа всегда несёт дескриптор содержимого.
+	anyName := ir.Type{Kind: ir.KindAny}.String()
+	fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n", reflectMetaName(anyName), escapeCString(anyName))
 	sb.WriteString("\n")
 	return sb.String()
 }
@@ -466,7 +470,7 @@ func primitiveReflectDescriptors() string {
 func nullableReflectDescriptors(prog *ir.Program) string {
 	var sb strings.Builder
 	for _, nb := range prog.Nullables {
-		fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n", reflectMetaName(nb.Name), escapeCString(nb.Name))
+		fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n", reflectMetaName(nb.Name), escapeCString(prog.Display(nb.Name)))
 	}
 	if len(prog.Nullables) > 0 {
 		sb.WriteString("\n")
@@ -609,6 +613,8 @@ func reflectUnboxExprCode(ctx *irGenCtx, t ir.Type, anyExpr string) string {
 			return fmt.Sprintf("((%s *)(%s).v.ptr)", cType, anyExpr)
 		}
 		return fmt.Sprintf("(*(%s *)(%s).v.ptr)", cType, anyExpr)
+	case ir.KindAny:
+		return anyExpr
 	case ir.KindInterface:
 		// Представление интерфейсного значения - всегда "void *" (см.
 		// package doc ctx.receiverIsPointer, vtable.go) - боксированный
@@ -634,8 +640,12 @@ func reflectCheckedUnboxExprCode(ctx *irGenCtx, t ir.Type, anyExpr string) strin
 	if t.Kind == ir.KindInterface {
 		implCount := len(ctx.interfaceImplementors[t.Entity])
 		checked := fmt.Sprintf("rech_unbox_check_iface(%s, %s, %d, \"%s\")",
-			anyExpr, interfaceImplementorsArrayName(t.Entity), implCount, escapeCString(t.Entity))
+			anyExpr, interfaceImplementorsArrayName(t.Entity), implCount, escapeCString(ctx.display(t.Entity)))
 		return reflectUnboxExprCode(ctx, t, checked)
+	}
+	if t.Kind == ir.KindAny {
+		// Любое содержимое подходит, "Значение" остаётся как есть.
+		return anyExpr
 	}
 	checked := fmt.Sprintf("rech_unbox_check(%s, &%s)", anyExpr, reflectMetaVarFor(t))
 	return reflectUnboxExprCode(ctx, t, checked)
@@ -852,7 +862,8 @@ type reflectGen struct {
 // эмитятся раньше (см. generateSource) - эта функция генерирует код на
 // сущности/структуры/интерфейсы и (см. ensure) на встреченные внутри них
 // generic-коллекции (Список/Стопка/Очередь/Словарь).
-func reflectRuntimeCode(ctx *irGenCtx, targets []ir.Type, generics []ir.GenericInstantiation, implementors map[string][]string) (string, error) {
+// Второй результат - имена сущностей/коллекций/интерфейсов, получивших дескриптор.
+func reflectRuntimeCode(ctx *irGenCtx, targets []ir.Type, generics []ir.GenericInstantiation, implementors map[string][]string) (string, map[string]bool, error) {
 	genericsByName := make(map[string]ir.GenericInstantiation, len(generics))
 	for _, gi := range generics {
 		genericsByName[gi.Name] = gi
@@ -860,10 +871,10 @@ func reflectRuntimeCode(ctx *irGenCtx, targets []ir.Type, generics []ir.GenericI
 	g := &reflectGen{ctx: ctx, generated: map[string]bool{}, generics: genericsByName, thunksGenerated: map[string]bool{}, implementors: implementors}
 	for _, t := range targets {
 		if err := g.ensure(t); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
-	return g.code.String(), nil
+	return g.code.String(), g.generated, nil
 }
 
 // ensure - см. package doc: генерирует дескриптор t (если t - сущность/
@@ -1028,7 +1039,7 @@ func (g *reflectGen) ensureGeneric(t ir.Type, gi ir.GenericInstantiation) error 
 		}
 	}
 	fmt.Fprintf(&g.code, "static const rech_type_meta_t %s = {\"%s\", NULL, 0, NULL, 0, NULL, 0, NULL, NULL, 0, \"\"};\n",
-		reflectMetaVarFor(t), escapeCString(t.Entity))
+		reflectMetaVarFor(t), escapeCString(g.ctx.display(t.Entity)))
 	return nil
 }
 
@@ -1345,7 +1356,7 @@ func (g *reflectGen) typeDescriptorCode(ent *ir.Entity, ems []effectiveReflectMe
 	}
 
 	fmt.Fprintf(&sb, "static const rech_type_meta_t %s = {\"%s\", %s, %d, %s, %d, %s, %d, %s, %s, %d, \"%s\", %t};\n\n",
-		metaName, escapeCString(ent.Name), fieldsArr, len(ent.Fields), methodsArr, len(ems), reflectCtorName(ent.Name), ctorParamCount,
+		metaName, escapeCString(g.ctx.display(ent.Name)), fieldsArr, len(ent.Fields), methodsArr, len(ems), reflectCtorName(ent.Name), ctorParamCount,
 		base, interfacesArr, len(ifaceNames), escapeCString(ent.Tag), !g.ctx.entityIsRef(ent.Name))
 	return sb.String()
 }

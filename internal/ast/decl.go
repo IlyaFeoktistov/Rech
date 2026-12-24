@@ -53,6 +53,10 @@ type Program struct {
 	// ResolvePlatformBlocks), не самим парсером - остаются здесь до этого
 	// момента.
 	PlatformBlocks []*PlatformBlockDecl
+	// DisplayNames - имя после линковки модулей ("Модели_Пользователь") ->
+	// имя, как оно написано в исходнике ("Пользователь"); пусто у
+	// однофайловой программы без затенения встроенных имён.
+	DisplayNames map[string]string
 }
 
 func (*Program) node() {}

@@ -244,8 +244,10 @@ type irGenCtx struct {
 	// неиспользуемые jmp_buf-хелперы - принято ради простоты одного гейта).
 	// tryCounter - счётчик для уникальных имён C-переменных вложенных
 	// "попытаться" (см. generateIRTryStmt).
-	excTypeIDs     map[string]int
-	excTypeNames   []string
+	excTypeIDs   map[string]int
+	excTypeNames []string
+	// prog - программа целиком (display - имена из исходника).
+	prog           *ir.Program
 	excIsaTable    [][]bool
 	usesExceptions bool
 	tryCounter     int
@@ -317,6 +319,11 @@ type irGenCtx struct {
 	// (any_value.go).
 	usesAnyText bool
 	usesAnyEq   bool
+	// usesAnyShow - "показать" у "Значение" (rech_any_show, any_value.go);
+	// reflectDescribed - сущности/коллекции, получившие дескриптор
+	// (reflectRuntimeCode) - только их rech_any_show узнаёт по v.type.
+	usesAnyShow      bool
+	reflectDescribed map[string]bool
 
 	// funcRefTrampolines/lambdaFuncsEmitted/callableCode - см.
 	// internal/backend/cbackend/callable.go (ensureFuncRefTrampoline/
@@ -687,6 +694,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		generics[g.Name] = true
 	}
 	ctx := &irGenCtx{
+		prog:                  prog,
 		release:               prog.Release,
 		entities:              entities,
 		generics:              generics,
@@ -796,6 +804,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// genericsCodeAfterCallables - обычная сущность (подавляющее
 	// большинство) по-прежнему объявляется РАНЬШЕ них, как и раньше.
 	var typedefs, typedefsAfterCallables strings.Builder
+	// entityNullablesEmitted - "?Сущность", чей typedef уже выведен перед
+	// сущностью с таким полем (остальные - nullablesAfterTypedefs).
+	entityNullablesEmitted := map[string]bool{}
 	if ctx.usesVtable {
 		typedefs.WriteString(vtableTypedefs(len(slots)))
 	}
@@ -825,6 +836,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		}
 		for _, f := range ent.Fields {
 			ensureArrayTypedefs(ctx, dest, f.Type)
+			// Поле "?Сущность" хранит обёртку по значению - её typedef
+			// нужен до этой сущности (внутренняя уже объявлена выше).
+			if f.Type.Kind == ir.KindNullable && !entityNullablesEmitted[f.Type.Entity] {
+				if inner := ctx.nullableInner[f.Type.Entity]; inner.Kind == ir.KindEntity && entities[inner.Entity] != nil {
+					entityNullablesEmitted[f.Type.Entity] = true
+					dest.WriteString(collections.NullableCode(mangleType(f.Type.Entity), fromIRType(inner).cType(ctx), escapeCString(rtmsg.NullAccess)))
+				}
+			}
 		}
 		s, err := generateIREntityStruct(ctx, ent)
 		if err != nil {
@@ -949,7 +968,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			dest.WriteString(collections.ListCollectionCode(elemC, structC,
 				mangleMethod(g.Name, "добавить"), mangleMethod(g.Name, "получить"), mangleMethod(g.Name, "установить"),
 				mangleMethod(g.Name, "удалить"), mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"),
-				mangleMethod(g.Name, "первый"), mangleMethod(g.Name, "последний"), escapeCString(rtmsg.IndexOutOfRange(g.Name))))
+				mangleMethod(g.Name, "первый"), mangleMethod(g.Name, "последний"), escapeCString(ctx.display(rtmsg.IndexOutOfRange(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			if g.Equatable {
 				dest.WriteString(listEqualCCode(ctx, g))
@@ -964,14 +983,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			structC := mangleType(g.Name)
 			dest.WriteString(collections.StackCollectionCode(elemC, structC,
 				mangleMethod(g.Name, "положить"), mangleMethod(g.Name, "снять"), mangleMethod(g.Name, "верх"),
-				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(rtmsg.EmptyStackOp(g.Name))))
+				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(ctx.display(rtmsg.EmptyStackOp(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			writeToListCode(&toListCode, generics, "stack", g, "значения", g.ElemType)
 		case "Очередь":
 			structC := mangleType(g.Name)
 			dest.WriteString(collections.QueueCollectionCode(elemC, structC,
 				mangleMethod(g.Name, "добавить"), mangleMethod(g.Name, "извлечь"), mangleMethod(g.Name, "первый"),
-				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(rtmsg.EmptyQueueOp(g.Name))))
+				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(ctx.display(rtmsg.EmptyQueueOp(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			writeToListCode(&toListCode, generics, "queue", g, "значения", g.ElemType)
 		case "Словарь":
@@ -984,7 +1003,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			dest.WriteString(collections.DictCollectionCode(keyC, elemC, structC,
 				mangleMethod(g.Name, "установить"), mangleMethod(g.Name, "получить"), mangleMethod(g.Name, "содержит"),
 				mangleMethod(g.Name, "удалить"), mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"),
-				escapeCString(rtmsg.DictKeyNotFound(g.Name)), isStringKey))
+				escapeCString(ctx.display(rtmsg.DictKeyNotFound(g.Name))), isStringKey))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
 			writeToListCode(&toListCode, generics, "dictKeys", g, "ключи", g.KeyType)
 			writeToListCode(&toListCode, generics, "dictValues", g, "значения", g.ElemType)
@@ -1029,7 +1048,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		if n.Inner.Kind == ir.KindCallable {
 			nullablesAfterCallables.WriteString(code)
 		} else if n.Inner.Kind == ir.KindEntity && entities[n.Inner.Entity] != nil {
-			nullablesAfterTypedefs.WriteString(code)
+			if !entityNullablesEmitted[n.Name] {
+				nullablesAfterTypedefs.WriteString(code)
+			}
 		} else {
 			nullablesCode.WriteString(code)
 		}
@@ -2184,7 +2205,8 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		// После protos/ctors - геттеры/сеттеры/инвокеры полей и методов
 		// вызывают уже сгенерированные C-функции полей/методов/rech_new_<Тип>
 		// (см. package doc reflect.go).
-		reflectCode, err := reflectRuntimeCode(ctx, prog.ReflectTargets, prog.Generics, prog.InterfaceImplementors)
+		reflectCode, described, err := reflectRuntimeCode(ctx, prog.ReflectTargets, prog.Generics, prog.InterfaceImplementors)
+		ctx.reflectDescribed = described
 		if err != nil {
 			return "", err
 		}
@@ -2201,7 +2223,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		sb.WriteString(nullableReflectBoxHelpers(ctx, prog, true))
 	}
 	if prog.UsesReflection {
-		sb.WriteString(anyValueHelpers(ctx))
+		sb.WriteString(anyValueHelpers(ctx, prog))
 	}
 
 	// concurrency.ThreadPoolCode (runtime/concurrency/threadpool.go) - ДО

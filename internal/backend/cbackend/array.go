@@ -77,7 +77,7 @@ func arrayIndexCode(ctx *irGenCtx, e *ir.ArrayIndexExpr) (string, error) {
 	n := ctx.arrays[ir.TypeOf(e.Array).Entity].Len
 	ctx.usesPanic = true
 	ctx.usesArrayIndex = true
-	msg := escapeCString(rtmsg.IndexOutOfRange(ir.TypeOf(e.Array).String()))
+	msg := escapeCString(ctx.display(rtmsg.IndexOutOfRange(ir.TypeOf(e.Array).String())))
 	return fmt.Sprintf("(%s).a[rech_arr_idx(%s, %d, \"%s\")]", arrCode, idxCode, n, msg), nil
 }
 

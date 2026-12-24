@@ -347,7 +347,7 @@ func analyzeNewExpr(sc *ctx, e *ast.NewExpr) (ir.Expr, error) {
 		}
 		if len(e.Args) > 0 {
 			return nil, errAtLine(e.Line, CodeExprCheck, "у сущности %q нет явного конструктора - значения полей передаются по имени", e.Type).
-				WithHint("%s", fieldInitHint(e.Type, sig))
+				WithHint("%s", sc.a.fieldInitHint(e.Type, sig))
 		}
 		return &ir.NewExpr{Entity: e.Type}, nil
 	}

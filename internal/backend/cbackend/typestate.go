@@ -62,7 +62,7 @@ func generateIRStateCheckExpr(ctx *irGenCtx, e *ir.StateCheckExpr) (string, valu
 	if !ok {
 		return "", typeUnknown, fmt.Errorf("генерация C из IR: у сущности %q нет состояния %q", e.Entity, e.State)
 	}
-	msg := rtmsg.StateNotEstablishedFormat(e.Entity, e.State)
+	msg := ctx.display(rtmsg.StateNotEstablishedFormat(e.Entity, e.State))
 	ctx.usesExceptions = true
 	return fmt.Sprintf("(%s)%s((void *)(%s), offsetof(%s, state_flags), 1ULL << %d, \"%s\")",
 		vt.cType(ctx), requireStateFunc, code, entityCName(ctx, e.Entity), bit, escapeCString(msg)), vt, nil

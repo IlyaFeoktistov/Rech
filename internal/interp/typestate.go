@@ -17,7 +17,7 @@ func (in *Interp) evalStateCheckExpr(e *ir.StateCheckExpr, env *Env, cc *callCtx
 		return Value{}, err
 	}
 	if !v.Obj.hasState(e.State) {
-		return Value{}, newSystemException("Исключение", rtmsg.StateNotEstablishedFormat(e.Entity, e.State))
+		return Value{}, newSystemException("Исключение", in.display(rtmsg.StateNotEstablishedFormat(e.Entity, e.State)))
 	}
 	return v, nil
 }

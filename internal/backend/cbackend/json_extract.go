@@ -94,7 +94,7 @@ func jsonRuntimeCode(ctx *irGenCtx, prog *ir.Program, targets []ir.Type) (string
 }
 
 func jsonTypeKey(t ir.Type) string {
-	if t.Kind == ir.KindEntity {
+	if t.Kind == ir.KindEntity || t.Kind == ir.KindNullable {
 		return "E:" + t.Entity
 	}
 	return fmt.Sprintf("K:%d", t.Kind)
@@ -114,6 +114,14 @@ func (g *jsonExtractorGen) ensure(t ir.Type) error {
 
 	if name, ok := jsonPrimitiveExtractors[t.Kind]; ok {
 		g.code.WriteString(jsonPrimitiveExtractorCode(name, t))
+		return nil
+	}
+	if t.Kind == ir.KindNullable {
+		inner := g.ctx.nullableInner[t.Entity]
+		if err := g.ensure(inner); err != nil {
+			return err
+		}
+		g.code.WriteString(jsonNullableExtractorCode(g.ctx, t, inner))
 		return nil
 	}
 	if t.Kind != ir.KindEntity {
@@ -225,7 +233,10 @@ func (g *jsonExtractorGen) jsonEntityExtractorCode(ent *ir.Entity) string {
 		missing := fmt.Sprintf("rech_struct_throw(\"%s\");", escapeCString(rtmsg.JSONFieldMissing(key)))
 		fmt.Fprintf(&decls, "    bool %s;\n", foundVar)
 		fmt.Fprintf(&decls, "    rech_jv %s = rech_json_obj_get(v, \"%s\", &%s);\n", fvVar, escapeCString(key), foundVar)
-		fmt.Fprintf(&decls, "    if (!%s) { %s }\n", foundVar, missing)
+		if f.Type.Kind != ir.KindNullable {
+			// У "?Тип" отсутствующий ключ - Ничто (fv - нулевой rech_jv, null).
+			fmt.Fprintf(&decls, "    if (!%s) { %s }\n", foundVar, missing)
+		}
 		fmt.Fprintf(&decls, "    %s f%d = %s(%s);\n", fieldC, i, extractor, fvVar)
 		args[i] = fmt.Sprintf("f%d", i)
 	}
@@ -265,6 +276,17 @@ func (g *jsonExtractorGen) jsonEntityExtractorCode(ent *ir.Entity) string {
 %[4]s    %[5]s}
 
 `, retC, mangleJSONExtractor(ent.Name), mismatch, decls.String(), construct)
+}
+
+// jsonNullableExtractorCode - "?Тип": null - Ничто, иначе - извлечение Тип.
+func jsonNullableExtractorCode(ctx *irGenCtx, t, inner ir.Type) string {
+	nc := mangleType(t.Entity)
+	return fmt.Sprintf(`static %[1]s %[2]s(rech_jv v) {
+    if (v.kind == RECH_JV_NULL) return %[1]s_empty();
+    return %[1]s_wrap(%[3]s(v));
+}
+
+`, nc, mangleJSONExtractor(t.Entity), jsonExtractorNameFor(inner))
 }
 
 func jsonExtractorNameFor(t ir.Type) string {

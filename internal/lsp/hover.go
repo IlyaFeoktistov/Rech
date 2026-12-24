@@ -15,6 +15,9 @@ import (
 // ключевое слово, нераспознанный идентификатор).
 func (d *doc) hover(line, col int) (string, bool) {
 	text, ok := d.hoverText(line, col)
+	if d.irProg != nil {
+		text = d.irProg.Display(text)
+	}
 	return ir.DisplayTypes(text), ok
 }
 
@@ -269,7 +272,7 @@ func (d *doc) entityCtorSignature(ent *ir.Entity) (string, bool) {
 	// только одно из двух подключало значения по умолчанию.
 	labels := appendParamDefaults(d.paramLabels(params), d.ctorParamDefaults(ent))
 	name := d.disp(ent.Name)
-	return d.functionSignatureFromLabels(entityCtorKeyword(name)+" "+name, labels, false, ir.Type{}), true
+	return d.functionSignatureFromLabels(d.entityCtorKeyword(name)+" "+name, labels, false, ir.Type{}), true
 }
 
 // entityCtorKeyword - "новый"/"новая"/"новое"/"новые", согласованное по
@@ -281,8 +284,8 @@ func (d *doc) entityCtorSignature(ent *ir.Entity) (string, bool) {
 // Точка(...)", не "новый Точка(...)"). Род/число не определились
 // (CompoundNounAgreement, ok == false) - "новый" тем же permissive
 // fallback, что и у самого языка.
-func entityCtorKeyword(name string) string {
-	gender, number, ok := morph.CompoundNounAgreement(name)
+func (d *doc) entityCtorKeyword(name string) string {
+	gender, number, ok := morph.CompoundNounAgreement(d.disp(name))
 	if !ok {
 		return "новый"
 	}

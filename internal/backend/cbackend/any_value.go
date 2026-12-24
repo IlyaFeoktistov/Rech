@@ -24,15 +24,21 @@ func anyValueProtos(ctx *irGenCtx) string {
 	if ctx.usesAnyEq {
 		sb.WriteString("static bool rech_any_eq(rech_any_t a, rech_any_t b);\n")
 	}
+	if ctx.usesAnyShow {
+		sb.WriteString("static void rech_any_show(rech_any_t v);\n")
+	}
 	return sb.String()
 }
 
-// anyValueHelpers - C rech_any_to_str/rech_any_eq; "" - не используются.
-func anyValueHelpers(ctx *irGenCtx) string {
-	if !ctx.usesAnyText && !ctx.usesAnyEq {
+// anyValueHelpers - C rech_any_to_str/rech_any_eq/rech_any_show; "" - не используются.
+func anyValueHelpers(ctx *irGenCtx, prog *ir.Program) string {
+	if !ctx.usesAnyText && !ctx.usesAnyEq && !ctx.usesAnyShow {
 		return ""
 	}
 	var sb strings.Builder
+	if ctx.usesAnyShow {
+		sb.WriteString(anyShowHelper(ctx, prog))
+	}
 	meta := func(k ir.TypeKind) string { return "&" + reflectMetaName(ir.Type{Kind: k}.String()) }
 	if ctx.usesAnyText {
 		sb.WriteString("static const char *rech_any_to_str(rech_any_t v) {\n")
@@ -99,4 +105,33 @@ func anyTextOf(k ir.TypeKind) string {
 		return `"[http2-сессия]"`
 	}
 	return "rech_cast_int_to_str(v.v.i)"
+}
+
+// anyShowHelper - "показать" у "Значение": содержимое тем же видом, что
+// "показать" самого значения (сущность/структура/коллекция - поля и
+// элементы), плюс " (Значение: Тип)". Ветка на каждый тип с дескриптором и
+// функцией показа; остальное (примитивы) - текст rech_any_to_str.
+func anyShowHelper(ctx *irGenCtx, prog *ir.Program) string {
+	var sb strings.Builder
+	sb.WriteString("static void rech_any_show(rech_any_t v) {\n")
+	branch := func(name, call string) {
+		if ctx.reflectDescribed[name] {
+			fmt.Fprintf(&sb, "    if (v.type == &%s) %s;\n    else", reflectMetaName(name), call)
+		}
+	}
+	sb.WriteString("   ")
+	for _, g := range prog.Generics {
+		branch(g.Name, fmt.Sprintf("%s((%s *)v.v.ptr)", showFuncName(g.Name), mangleType(g.Name)))
+	}
+	for _, ent := range prog.Entities {
+		cName := entityCName(ctx, ent.Name)
+		if ctx.entityIsRef(ent.Name) {
+			branch(ent.Name, fmt.Sprintf("%s((%s *)v.v.ptr)", showFuncName(ent.Name), cName))
+		} else {
+			branch(ent.Name, fmt.Sprintf("%s(*(%s *)v.v.ptr)", showFuncName(ent.Name), cName))
+		}
+	}
+	sb.WriteString(" printf(\"%s\", rech_any_to_str(v));\n")
+	sb.WriteString("    printf(\" (Значение: %s)\", v.type->name);\n}\n\n")
+	return sb.String()
 }

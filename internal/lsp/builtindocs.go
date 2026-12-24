@@ -48,7 +48,7 @@ func (d *doc) reservedEntityCtorSignature(name string) (string, bool) {
 	for i, f := range fields {
 		params[i] = ir.Param{Name: f.Name, Type: f.Type}
 	}
-	return d.functionSignature(entityCtorKeyword(name)+" "+name, params, false, ir.Type{}), true
+	return d.functionSignature(d.entityCtorKeyword(name)+" "+name, params, false, ir.Type{}), true
 }
 
 // keywordDocs - однострочная документация ключевых слов языка для hover -

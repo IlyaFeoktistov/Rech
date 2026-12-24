@@ -2,6 +2,7 @@ package ir
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -115,4 +116,48 @@ func typeTokenLen(s string) int {
 
 func isTypeNameRune(r rune) bool {
 	return r == '_' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= 0x400 && r <= 0x4FF)
+}
+
+// Display - text с каждым именем после линковки модулей
+// ("Модели_Пользователь") в том виде, как оно написано в исходнике
+// ("Пользователь") - для всего, что видит пользователь: сообщения,
+// "показать", имя типа в рантайме.
+func (p *Program) Display(text string) string {
+	return ReplaceNames(text, p.DisplayNames)
+}
+
+// ReplaceNames заменяет в text каждое имя-слово (буквы, цифры, "_"),
+// целиком совпавшее с ключом names, на его значение. Части слова не
+// заменяются: "Модели_Пользователь2" остаётся как есть.
+func ReplaceNames(text string, names map[string]string) string {
+	if len(names) == 0 {
+		return text
+	}
+	var b strings.Builder
+	start := -1
+	flush := func(end int) {
+		word := text[start:end]
+		if repl, ok := names[word]; ok {
+			b.WriteString(repl)
+		} else {
+			b.WriteString(word)
+		}
+		start = -1
+	}
+	for i, r := range text {
+		if r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if start < 0 {
+				start = i
+			}
+			continue
+		}
+		if start >= 0 {
+			flush(i)
+		}
+		b.WriteRune(r)
+	}
+	if start >= 0 {
+		flush(len(text))
+	}
+	return b.String()
 }

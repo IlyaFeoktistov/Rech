@@ -77,7 +77,7 @@ func TestRunTestsComposerStyleOutput(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "б_тест.rech"), "функция главная { утверждать 1 == 2 }")
 
 	var ok bool
-	out := captureStdout(t, func() { ok = runTests(dir, 2) })
+	out := captureStdout(t, func() { ok = runTests(testOptions{path: dir, jobs: 2}) })
 
 	if ok {
 		t.Fatal("ожидался хотя бы один провал - runTests должна вернуть false")
@@ -98,7 +98,7 @@ func TestRunTestsAllPassReturnsTrue(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "а_тест.rech"), "функция главная { утверждать 1 == 1 }")
 
 	var ok bool
-	captureStdout(t, func() { ok = runTests(dir, 2) })
+	captureStdout(t, func() { ok = runTests(testOptions{path: dir, jobs: 2}) })
 	if !ok {
 		t.Fatal("ожидалось true - все тесты прошли")
 	}
@@ -110,7 +110,7 @@ func TestRunTestsNeverAbortsOnFirstFailure(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "б_тест.rech"), "функция главная { переменная а = 1 / 0 }")
 	writeTestFile(t, filepath.Join(dir, "в_тест.rech"), "функция главная { утверждать истина }")
 
-	out := captureStdout(t, func() { runTests(dir, 2) })
+	out := captureStdout(t, func() { runTests(testOptions{path: dir, jobs: 2}) })
 	if !strings.Contains(out, "Тестов: 3, провалено: 2") {
 		t.Fatalf("ожидалось, что все 3 файла запустятся, несмотря на 2 провала, получено:\n%s", out)
 	}
@@ -217,25 +217,41 @@ func TestRunTestsExitInTestFailsOnlyThatTest(t *testing.T) {
 	writeTestFile(t, filepath.Join(dir, "а_тест.rech"), "функция главная { выйти(3) }")
 	writeTestFile(t, filepath.Join(dir, "б_тест.rech"), "функция главная { утверждать истина }")
 
-	out := captureStdout(t, func() { runTests(dir, 1) })
+	out := captureStdout(t, func() { runTests(testOptions{path: dir, jobs: 1}) })
 	if !strings.Contains(out, "Тестов: 2, провалено: 1") || !strings.Contains(out, "код выхода 3") {
 		t.Fatalf("получено:\n%s", out)
 	}
 }
 
 func TestParseTestArgs(t *testing.T) {
-	if p, j, err := parseTestArgs([]string{"-j", "3", "тесты"}); err != nil || p != "тесты" || j != 3 {
-		t.Fatalf("получено %q %d %v", p, j, err)
+	if o, err := parseTestArgs([]string{"-j", "3", "-v", "тесты"}); err != nil || o.path != "тесты" || o.jobs != 3 || !o.verbose {
+		t.Fatalf("получено %+v %v", o, err)
 	}
-	if _, j, _ := parseTestArgs([]string{"тесты"}); j < 1 {
-		t.Fatalf("по умолчанию - число ядер, получено %d", j)
+	if o, _ := parseTestArgs([]string{"тесты"}); o.jobs < 1 || o.verbose {
+		t.Fatalf("по умолчанию - число ядер и без -v, получено %+v", o)
 	}
-	if p, _, err := parseTestArgs(nil); err != nil || p != "." {
-		t.Fatalf("без пути - текущий каталог, получено %q %v", p, err)
+	if o, err := parseTestArgs(nil); err != nil || o.path != "." {
+		t.Fatalf("без пути - текущий каталог, получено %+v %v", o, err)
 	}
 	for _, bad := range [][]string{{"-j", "0", "т"}, {"-j"}, {"а", "б"}} {
-		if _, _, err := parseTestArgs(bad); err == nil {
+		if _, err := parseTestArgs(bad); err == nil {
 			t.Errorf("%q: ожидалась ошибка", bad)
 		}
+	}
+}
+
+// Вывод провалившегося теста печатается всегда, прошедшего - с -v.
+func TestRunTestsShowsOutput(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "а_тест.rech"), "функция главная { вывести(`прошёл\\n`) }")
+	writeTestFile(t, filepath.Join(dir, "б_тест.rech"), "функция главная { вывести(`упал\\n`)\n утверждать ложь }")
+
+	out := captureStdout(t, func() { runTests(testOptions{path: dir, jobs: 2}) })
+	if !strings.Contains(out, "Вывод теста:\n    упал") || strings.Contains(out, "прошёл") {
+		t.Fatalf("без -v - только вывод провала, получено:\n%s", out)
+	}
+	out = captureStdout(t, func() { runTests(testOptions{path: dir, jobs: 2, verbose: true}) })
+	if !strings.Contains(out, "    прошёл") {
+		t.Fatalf("с -v - вывод прошедшего теста, получено:\n%s", out)
 	}
 }

@@ -94,6 +94,19 @@ func (g *jsonSerializerGen) ensure(t ir.Type) error {
 		g.code.WriteString(jsonPrimitiveSerializerCode(name, t))
 		return nil
 	}
+	if t.Kind == ir.KindNullable {
+		inner := g.ctx.nullableInner[t.Entity]
+		if err := g.ensure(inner); err != nil {
+			return err
+		}
+		fmt.Fprintf(&g.code, `static void %s(%s v, rech_json_sb *sb) {
+    if (!v.has) { rech_json_sb_puts(sb, "null"); return; }
+    %s(v.value, sb);
+}
+
+`, jsonSerializerNameFor(t), mangleType(t.Entity), jsonSerializerNameFor(inner))
+		return nil
+	}
 	if t.Kind != ir.KindEntity {
 		return fmt.Errorf("генерация C из IR: \"сериализовать JSON\" для неподдержанного типа %s", t)
 	}

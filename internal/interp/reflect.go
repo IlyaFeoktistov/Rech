@@ -129,7 +129,7 @@ func (in *Interp) evalTypeInfoMethod(recv Value, e *ir.MethodCallExpr, env *Env,
 	iface := in.interfaces[recv.S]
 	switch e.Method {
 	case "имя":
-		return stringValue(recv.S), nil
+		return stringValue(in.display(recv.S)), nil
 	case "число_полей":
 		if ent == nil {
 			return intValue(0), nil

@@ -69,14 +69,17 @@ func errReadBareStruct(sc *ctx, name string, typ ir.Type, sig entitySig, line in
 	d := errAtLine(line, CodeStmtCheck, "структура %q читается до того, как заданы все её поля - не заданы: %s", name, strings.Join(missing, ", "))
 	for _, f := range missing {
 		if idx := sig.fieldIndex(f); idx != -1 && sig.FieldVisibility[idx] != ast.Public {
-			return d.WithHint("поле %q приватное - создайте структуру конструктором: %s = %s %s(...)", f, name, newWordFor(typ.Entity), typ.Entity)
+			return d.WithHint("поле %q приватное - создайте структуру конструктором: %s = %s %s(...)", f, name, sc.a.newWordFor(typ.Entity), typ.Entity)
 		}
 	}
 	return d.WithHint("задайте их до этого места: %s.%s = ...", name, missing[0])
 }
 
 // newWordFor - "новый"/"новая"/"новое"/"новые", согласованное с entity.
-func newWordFor(entity string) string {
+func (a *Analyzer) newWordFor(entity string) string {
+	if name, ok := a.displayNames[entity]; ok {
+		entity = name
+	}
 	gender, number, _ := morph.CompoundNounAgreement(entity)
 	return morph.NewKeywordFor(gender, number)
 }

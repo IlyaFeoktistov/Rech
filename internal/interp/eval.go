@@ -755,14 +755,14 @@ func (in *Interp) evalCollectionMethod(obj *entityObj, e *ir.MethodCallExpr, env
 	case "получить":
 		idx := args[0].I
 		if idx < 0 || idx >= int64(len(obj.coll.elems)) {
-			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(in.display(obj.typeName)))
 		}
 		return in.cloneValue(obj.coll.elems[idx]), nil
 
 	case "установить":
 		idx := args[0].I
 		if idx < 0 || idx >= int64(len(obj.coll.elems)) {
-			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(in.display(obj.typeName)))
 		}
 		obj.coll.elems[idx] = in.cloneValue(args[1])
 		return Value{}, nil
@@ -770,7 +770,7 @@ func (in *Interp) evalCollectionMethod(obj *entityObj, e *ir.MethodCallExpr, env
 	case "удалить":
 		idx := args[0].I
 		if idx < 0 || idx >= int64(len(obj.coll.elems)) {
-			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(in.display(obj.typeName)))
 		}
 		v := obj.coll.elems[idx]
 		obj.coll.elems = append(obj.coll.elems[:idx], obj.coll.elems[idx+1:]...)
@@ -779,7 +779,7 @@ func (in *Interp) evalCollectionMethod(obj *entityObj, e *ir.MethodCallExpr, env
 	case "снять":
 		n := len(obj.coll.elems)
 		if n == 0 {
-			panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyStackOp(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyStackOp(in.display(obj.typeName)))
 		}
 		v := obj.coll.elems[n-1]
 		obj.coll.elems = obj.coll.elems[:n-1]
@@ -794,13 +794,13 @@ func (in *Interp) evalCollectionMethod(obj *entityObj, e *ir.MethodCallExpr, env
 	case "верх":
 		n := len(obj.coll.elems)
 		if n == 0 {
-			panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyStackOp(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyStackOp(in.display(obj.typeName)))
 		}
 		return in.cloneValue(obj.coll.elems[n-1]), nil
 
 	case "извлечь":
 		if len(obj.coll.elems) == 0 {
-			panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyQueueOp(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyQueueOp(in.display(obj.typeName)))
 		}
 		v := obj.coll.elems[0]
 		obj.coll.elems = obj.coll.elems[1:]
@@ -814,15 +814,15 @@ func (in *Interp) evalCollectionMethod(obj *entityObj, e *ir.MethodCallExpr, env
 		// (obj.coll.template отличает их, метод-имя одно и то же).
 		if len(obj.coll.elems) == 0 {
 			if obj.coll.template == "Очередь" {
-				panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyQueueOp(obj.typeName))
+				panicRuntimeAs(rtmsg.PanicEmptyCollection, "%s", rtmsg.EmptyQueueOp(in.display(obj.typeName)))
 			}
-			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(in.display(obj.typeName)))
 		}
 		return in.cloneValue(obj.coll.elems[0]), nil
 
 	case "последний":
 		if len(obj.coll.elems) == 0 {
-			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicOutOfRange, "%s", rtmsg.IndexOutOfRange(in.display(obj.typeName)))
 		}
 		return in.cloneValue(obj.coll.elems[len(obj.coll.elems)-1]), nil
 
@@ -862,7 +862,7 @@ func (in *Interp) evalDictMethod(obj *entityObj, e *ir.MethodCallExpr, env *Env,
 	case "получить":
 		v, ok := obj.coll.pairs.get(args[0])
 		if !ok {
-			panicRuntimeAs(rtmsg.PanicKeyNotFound, "%s", rtmsg.DictKeyNotFound(obj.typeName))
+			panicRuntimeAs(rtmsg.PanicKeyNotFound, "%s", rtmsg.DictKeyNotFound(in.display(obj.typeName)))
 		}
 		return in.cloneValue(v), nil
 
@@ -1031,9 +1031,9 @@ func (in *Interp) printText(v Value) string {
 		if ent, ok := in.entities[v.Obj.typeName]; ok && ent.IsStruct {
 			kind = "структура"
 		}
-		return fmt.Sprintf("[%s]<%s>", kind, v.Obj.typeName)
+		return fmt.Sprintf("[%s]<%s>", kind, in.display(v.Obj.typeName))
 	case ir.KindArray:
-		return fmt.Sprintf("[массив]<%s>", v.Type)
+		return fmt.Sprintf("[массив]<%s>", in.display(v.Type.String()))
 	default:
 		return v.S
 	}
@@ -1066,7 +1066,10 @@ func (in *Interp) showValue(v Value) string {
 		// Содержимое и его тип (cbackend/show.go - тот же текст).
 		inner := "Ничто"
 		if v.Boxed != nil && v.Boxed.Type.Kind != ir.KindNull {
-			inner = v.Boxed.Type.String()
+			inner = in.display(v.Boxed.Type.String())
+		}
+		if v.Boxed != nil && v.Boxed.Type.Kind == ir.KindEntity {
+			return fmt.Sprintf("%s (Значение: %s)", in.showValue(*v.Boxed), inner)
 		}
 		return fmt.Sprintf("%s (Значение: %s)", in.printText(v), inner)
 	case ir.KindChar:
@@ -1084,40 +1087,40 @@ func (in *Interp) showValue(v Value) string {
 				for _, key := range v.Obj.coll.pairs.keys {
 					parts = append(parts, in.showValue(key))
 				}
-				return fmt.Sprintf("%s {%s}", v.Obj.typeName, strings.Join(parts, ", "))
+				return fmt.Sprintf("%s {%s}", in.display(v.Obj.typeName), strings.Join(parts, ", "))
 			}
 			if v.Obj.coll.template == "Словарь" {
 				parts := make([]string, 0, v.Obj.coll.pairs.size())
 				for i, key := range v.Obj.coll.pairs.keys {
 					parts = append(parts, fmt.Sprintf("%s: %s", in.showValue(key), in.showValue(v.Obj.coll.pairs.vals[i])))
 				}
-				return fmt.Sprintf("%s {%s}", v.Obj.typeName, strings.Join(parts, ", "))
+				return fmt.Sprintf("%s {%s}", in.display(v.Obj.typeName), strings.Join(parts, ", "))
 			}
 			parts := make([]string, len(v.Obj.coll.elems))
 			for i, elem := range v.Obj.coll.elems {
 				parts[i] = in.showValue(elem)
 			}
-			return fmt.Sprintf("%s [%s]", v.Obj.typeName, strings.Join(parts, ", "))
+			return fmt.Sprintf("%s [%s]", in.display(v.Obj.typeName), strings.Join(parts, ", "))
 		}
 		ent := in.entities[v.Obj.typeName]
 		parts := make([]string, len(ent.Fields))
 		for i, f := range ent.Fields {
 			parts[i] = fmt.Sprintf("%s: %s", f.Name, in.showValue(v.Obj.getField(f.Name)))
 		}
-		return fmt.Sprintf("%s { %s }", v.Obj.typeName, strings.Join(parts, ", "))
+		return fmt.Sprintf("%s { %s }", in.display(v.Obj.typeName), strings.Join(parts, ", "))
 	case ir.KindArray:
 		parts := make([]string, len(v.Obj.coll.elems))
 		for i, elem := range v.Obj.coll.elems {
 			parts[i] = in.showValue(elem)
 		}
-		return fmt.Sprintf("%s [%s]", v.Type, strings.Join(parts, ", "))
+		return fmt.Sprintf("%s [%s]", in.display(v.Type.String()), strings.Join(parts, ", "))
 	case ir.KindNullable:
 		// Есть значение - показывается как есть (уже несёт собственную
 		// пометку типа, см. рекурсию выше) - пометка "(?Тип)" добавляется
 		// только у "Ничто", где показывать больше нечего. Тот же принцип,
 		// что и в cbackend (generateIRShowExpr, ir.KindNullable).
 		if v.Nullable == nil {
-			return fmt.Sprintf("Ничто (%s)", v.Type)
+			return fmt.Sprintf("Ничто (%s)", in.display(v.Type.String()))
 		}
 		return in.showValue(*v.Nullable)
 	default:

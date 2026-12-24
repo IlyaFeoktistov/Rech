@@ -3,7 +3,11 @@ package testrunner
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/IlyaFeoktistov/Rech/internal/diagnostics"
+	"github.com/IlyaFeoktistov/Rech/internal/testprogs"
 )
 
 func write(t *testing.T, path, src string) {
@@ -122,5 +126,51 @@ func TestRunAcrossDirectory(t *testing.T) {
 	}
 	if passed != 1 {
 		t.Fatalf("ожидался ровно один пройденный тест, получено %d", passed)
+	}
+}
+
+// Многофайловые программы internal/testprogs через interp (с линковкой
+// модулей); cbackend - TestGeneratedProjectsMatchExpectedOutput.
+func TestRunProjectsMatchExpectedOutput(t *testing.T) {
+	projects, err := testprogs.Projects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range projects {
+		t.Run(p.Name, func(t *testing.T) {
+			entry, err := p.Write(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := RunFile(entry)
+			if r.Err != nil {
+				t.Fatal(r.Err)
+			}
+			if got := strings.TrimSpace(r.Stdout); got != p.Want {
+				t.Fatalf("получено:\n%s\nожидалось:\n%s", got, p.Want)
+			}
+		})
+	}
+}
+
+// Подсказка "новая Сущность(...)" у сущности из другого файла склоняется по
+// имени из исходника, не по имени после линковки ("Модели_...").
+func TestHintDeclinesSourceNameOfImportedEntity(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "модели.rech"), []byte("публичная сущность ОшибкаДоступа наследует Исключение\n{\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	main := filepath.Join(dir, "главный.rech")
+	src := "использовать ОшибкаДоступа из \"модели\"\n\nфункция главная()\n{\n\tОшибкаДоступа о = новая ОшибкаДоступа(\"x\")\n}\n"
+	if err := os.WriteFile(main, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := RunFile(main)
+	if r.Err == nil {
+		t.Fatal("ожидалась ошибка: у сущности нет явного конструктора")
+	}
+	text := diagnostics.AsDiagnostic(r.Err).Hint
+	if !strings.Contains(text, "новая ОшибкаДоступа(") {
+		t.Fatalf("подсказка: %q", text)
 	}
 }

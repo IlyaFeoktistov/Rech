@@ -38,39 +38,52 @@ type testReport struct {
 	Passed   bool     `json:"passed"`
 	Failure  string   `json:"failure,omitempty"`
 	Warnings []string `json:"warnings,omitempty"`
+	// Output - что тест напечатал ("вывести"/"показать").
+	Output string `json:"output,omitempty"`
 }
 
-// parseTestArgs - "[-j N] [<путь>]"; путь по умолчанию - текущий каталог,
-// jobs - число ядер.
-func parseTestArgs(args []string) (path string, jobs int, err error) {
-	jobs = runtime.NumCPU()
+// testOptions - "rech test [-j N] [-v] [<путь>]".
+type testOptions struct {
+	path    string
+	jobs    int
+	verbose bool // вывод каждого теста, не только провалившихся
+}
+
+// parseTestArgs - "[-j N] [-v] [<путь>]"; путь по умолчанию - текущий
+// каталог, jobs - число ядер.
+func parseTestArgs(args []string) (testOptions, error) {
+	opts := testOptions{jobs: runtime.NumCPU()}
 	for i := 0; i < len(args); i++ {
 		switch {
 		case args[i] == "-j":
 			if i+1 >= len(args) {
-				return "", 0, fmt.Errorf("после -j ожидалось число процессов")
+				return testOptions{}, fmt.Errorf("после -j ожидалось число процессов")
 			}
 			i++
-			if jobs, err = strconv.Atoi(args[i]); err != nil || jobs < 1 {
-				return "", 0, fmt.Errorf("-j %q: ожидалось целое число больше нуля", args[i])
+			jobs, err := strconv.Atoi(args[i])
+			if err != nil || jobs < 1 {
+				return testOptions{}, fmt.Errorf("-j %q: ожидалось целое число больше нуля", args[i])
 			}
-		case path == "":
-			path = args[i]
+			opts.jobs = jobs
+		case args[i] == "-v":
+			opts.verbose = true
+		case opts.path == "":
+			opts.path = args[i]
 		default:
-			return "", 0, fmt.Errorf("лишний аргумент %q", args[i])
+			return testOptions{}, fmt.Errorf("лишний аргумент %q", args[i])
 		}
 	}
-	if path == "" {
-		path = "."
+	if opts.path == "" {
+		opts.path = "."
 	}
-	return path, jobs, nil
+	return opts, nil
 }
 
 // runTestWorker - режим рабочего процесса: path исполняется, результат -
 // строкой JSON в stdout.
 func runTestWorker(path string) {
 	r := testrunner.RunFile(path)
-	rep := testReport{Passed: r.Passed}
+	rep := testReport{Passed: r.Passed, Output: r.Stdout}
 	if r.Err != nil {
 		rep.Failure = compileErrorText(r.Err)
 	}
@@ -117,7 +130,7 @@ func runTestProcess(file string, stdin io.Reader) testReport {
 	if s := strings.TrimSpace(stderr.String()); s != "" {
 		msg += s + "\n"
 	}
-	return testReport{Failure: msg}
+	return testReport{Failure: msg, Output: stdout.String()}
 }
 
 // runTests находит тесты по path, исполняет их (до jobs процессов
@@ -126,7 +139,8 @@ func runTestProcess(file string, stdin io.Reader) testReport {
 // завершения; ни один упавший файл не прерывает прогон остальных. После
 // прогресса - предупреждения и причины провалов в порядке файлов, затем
 // итоговая сводка. false - хотя бы один тест не прошёл.
-func runTests(path string, jobs int) bool {
+func runTests(opts testOptions) bool {
+	path, jobs := opts.path, opts.jobs
 	files, err := testrunner.Discover(path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "ошибка:", err)
@@ -184,6 +198,14 @@ func runTests(path string, jobs int) bool {
 		}
 	}
 
+	if opts.verbose {
+		for i, r := range reports {
+			if r.Passed && r.Output != "" {
+				fmt.Printf("=== %s\n%s\n", files[i], testOutputBlock(r.Output))
+			}
+		}
+	}
+
 	failed := 0
 	for i, r := range reports {
 		if r.Passed {
@@ -195,8 +217,20 @@ func runTests(path string, jobs int) bool {
 		}
 		failed++
 		fmt.Printf("%d) %s\n%s\n", failed, files[i], r.Failure)
+		if r.Output != "" {
+			fmt.Printf("Вывод теста:\n%s\n", testOutputBlock(r.Output))
+		}
 	}
 
 	fmt.Printf("Тестов: %d, провалено: %d\n", len(files), failed)
 	return failed == 0
+}
+
+// testOutputBlock - вывод теста с отступом и переводом строки в конце.
+func testOutputBlock(out string) string {
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	for i, l := range lines {
+		lines[i] = "    " + l
+	}
+	return strings.Join(lines, "\n") + "\n"
 }

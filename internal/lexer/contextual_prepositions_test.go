@@ -13,6 +13,9 @@ func TestContextualPrepositions(t *testing.T) {
 		{"относится к Типу", []TokenType{KwRelates, KwToward, IDENT}},
 		{"ф(к)", []TokenType{IDENT, LPAREN, IDENT, RPAREN}},
 		{"от 0 до 10", []TokenType{KwFrom, INT, KwTo, INT}},
+		{"для х в [1]", []TokenType{KwFor, IDENT, KwIn, LBRACKET, INT, RBRACKET}},
+		{"для к, с в (а)", []TokenType{KwFor, IDENT, COMMA, IDENT, KwIn, LPAREN, IDENT, RPAREN}},
+		{"вернуть в[0]", []TokenType{KwReturn, IDENT, LBRACKET, INT, RBRACKET}},
 	}
 	for _, c := range cases {
 		toks, err := New(c.src).Tokenize()
