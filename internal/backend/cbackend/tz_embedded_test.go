@@ -53,7 +53,7 @@ func TestEmbeddedTZMatchesSourceFiles(t *testing.T) {
 	binPath := filepath.Join(dir, "tz")
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), cPath - файл, только что написанный этим же тестом.
 	if msg, err := exec.Command(ccPath, cPath, "-o", binPath, "-lgc", "-lm").CombinedOutput(); err != nil {
-		t.Fatalf("сборка: %v\n%s", err, msg)
+		failCCompile(t, "сборка", err, msg)
 	}
 	run := func(tzdir string) string {
 		t.Helper()

@@ -65,6 +65,20 @@ var windowsWantOverrides = map[string]string{
 	"основы/текущая_ос.rech": "Windows\n",
 }
 
+// darwinWantOverrides - то же для macOS: rand() после srand(1) у libc
+// macOS другой, текущая_ос() - "macOS".
+var darwinWantOverrides = map[string]string{
+	"основы/внешние_функции.rech": "12\n42\n16807\n3\n3\n2\n256\n",
+	"основы/текущая_ос.rech":      "macOS\n",
+}
+
+// darwinArm64SkipCases - примеры, которые interp на macOS arm64 не
+// исполняет: вариативную C-функцию через FFI там не вызвать (известное
+// ограничение, interp сам сообщает об этом).
+var darwinArm64SkipCases = map[string]bool{
+	"основы/вариативная_c_функция.rech": true,
+}
+
 // TestRunAllExamplesMatchCompiledOutput - сквозная проверка интерпретатора
 // на каждом примере из examples/: ожидаемый вывод захвачен вручную реальным
 // запуском скомпилированной (через cbackend + настоящий cc) программы -
@@ -190,10 +204,12 @@ func TestRunAllExamplesMatchCompiledOutput(t *testing.T) {
 			if linuxOnlyCases[rel] && runtime.GOOS != "linux" {
 				t.Skip("требует Linux (/proc, ptrace) - см. package doc linuxOnlyCases")
 			}
-			if runtime.GOOS == "windows" {
-				if w, ok := windowsWantOverrides[rel]; ok {
-					want = w
-				}
+			if darwinArm64SkipCases[rel] && runtime.GOOS == "darwin" && runtime.GOARCH == "arm64" {
+				t.Skip("вариативная C-функция через FFI interp на macOS arm64 не вызывается")
+			}
+			overrides := map[string]map[string]string{"windows": windowsWantOverrides, "darwin": darwinWantOverrides}[runtime.GOOS]
+			if w, ok := overrides[rel]; ok {
+				want = w
 			}
 			src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 			if err != nil {

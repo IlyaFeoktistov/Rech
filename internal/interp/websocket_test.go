@@ -3,6 +3,7 @@ package interp
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +40,9 @@ func TestWebSocketServerAgainstIndependentClient(t *testing.T) {
 // wss:// - тот же клиент по TLS. Отдельным процессом: корни сертификатов Go
 // читает один раз на процесс, SSL_CERT_FILE должен быть задан до этого.
 func TestWebSocketClientOverTLS(t *testing.T) {
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		t.Skip("SSL_CERT_FILE Go учитывает только на Linux/BSD - на macOS и Windows сертификаты проверяет система")
+	}
 	if os.Getenv("RECH_WSS_CHILD") != "" {
 		port, _ := strconv.Atoi(os.Getenv("RECH_WSS_PORT"))
 		if got := strings.TrimSpace(runSrc(t, testprogs.WebSocketTLSProgram(t, port))); got != testprogs.WebSocketClientWant {

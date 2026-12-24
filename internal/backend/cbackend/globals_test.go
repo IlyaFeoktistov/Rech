@@ -42,7 +42,7 @@ func TestGenerateFromIRModuleVars(t *testing.T) {
 	}
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), cPath - файл, только что написанный этим же тестом.
 	if msg, err := exec.Command(ccPath, "-fsyntax-only", cPath).CombinedOutput(); err != nil {
-		t.Fatalf("сгенерированный C не компилируется: %v\n%s", err, msg)
+		failCCompile(t, "сгенерированный C не компилируется", err, msg)
 	}
 }
 
