@@ -63,8 +63,8 @@ func generateIRShowExpr(ctx *irGenCtx, t ir.Type, cExpr string) string {
 			mangleType(t.Entity), tmp, cExpr, escapeCString(t.String()), a.Len, generateIRShowExpr(ctx, a.Elem, tmp+".a["+tmp+"_i]"))
 	case ir.KindAny:
 		// Содержимое и его тип (interp showValue - тот же текст).
-		ctx.usesAnyText, ctx.usesCast = true, true
-		return fmt.Sprintf(`{ rech_any_t rech_sa = %s; printf("%%s (Значение: %%s)", rech_any_to_str(rech_sa), rech_sa.type->name); }`, cExpr)
+		ctx.usesAnyText, ctx.usesCast, ctx.usesAnyShow = true, true, true
+		return fmt.Sprintf("rech_any_show(%s)", cExpr)
 	default:
 		return fmt.Sprintf(`printf("%%s", "?")`)
 	}

@@ -317,6 +317,11 @@ type irGenCtx struct {
 	// (any_value.go).
 	usesAnyText bool
 	usesAnyEq   bool
+	// usesAnyShow - "показать" у "Значение" (rech_any_show, any_value.go);
+	// reflectDescribed - сущности/коллекции, получившие дескриптор
+	// (reflectRuntimeCode) - только их rech_any_show узнаёт по v.type.
+	usesAnyShow      bool
+	reflectDescribed map[string]bool
 
 	// funcRefTrampolines/lambdaFuncsEmitted/callableCode - см.
 	// internal/backend/cbackend/callable.go (ensureFuncRefTrampoline/
@@ -2184,7 +2189,8 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		// После protos/ctors - геттеры/сеттеры/инвокеры полей и методов
 		// вызывают уже сгенерированные C-функции полей/методов/rech_new_<Тип>
 		// (см. package doc reflect.go).
-		reflectCode, err := reflectRuntimeCode(ctx, prog.ReflectTargets, prog.Generics, prog.InterfaceImplementors)
+		reflectCode, described, err := reflectRuntimeCode(ctx, prog.ReflectTargets, prog.Generics, prog.InterfaceImplementors)
+		ctx.reflectDescribed = described
 		if err != nil {
 			return "", err
 		}
@@ -2201,7 +2207,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		sb.WriteString(nullableReflectBoxHelpers(ctx, prog, true))
 	}
 	if prog.UsesReflection {
-		sb.WriteString(anyValueHelpers(ctx))
+		sb.WriteString(anyValueHelpers(ctx, prog))
 	}
 
 	// concurrency.ThreadPoolCode (runtime/concurrency/threadpool.go) - ДО

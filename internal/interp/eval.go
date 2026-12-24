@@ -1068,6 +1068,9 @@ func (in *Interp) showValue(v Value) string {
 		if v.Boxed != nil && v.Boxed.Type.Kind != ir.KindNull {
 			inner = v.Boxed.Type.String()
 		}
+		if v.Boxed != nil && v.Boxed.Type.Kind == ir.KindEntity {
+			return fmt.Sprintf("%s (Значение: %s)", in.showValue(*v.Boxed), inner)
+		}
 		return fmt.Sprintf("%s (Значение: %s)", in.printText(v), inner)
 	case ir.KindChar:
 		return fmt.Sprintf("%s (Символ)", string(rune(v.I)))
