@@ -7,3 +7,5 @@
 !проекты/*/
 !проекты/*.out
 !проекты/*/*.rech
+!websocket/
+!websocket/*.rech

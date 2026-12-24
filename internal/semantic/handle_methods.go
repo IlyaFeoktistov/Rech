@@ -79,6 +79,14 @@ var handleMethodSugar = map[ir.Type]map[string]string{
 		"принять_http_байты":         "принять_http_байты",
 		"отправить_http_ответ_байты": "отправить_http_ответ_байты",
 		"принять_http2_сессию":       "http2_принять_сессию",
+		"принять_websocket":          "принять_websocket",
+	},
+	ir.EntityType(websocketEntity): {
+		"отправить":       "websocket_отправить",
+		"отправить_байты": "websocket_отправить_байты",
+		"получить":        "websocket_получить",
+		"получить_байты":  "websocket_получить_байты",
+		"закрыть":         "websocket_закрыть",
 	},
 	ir.TypeHTTP2Session: {
 		"закрыть":            "http2_закрыть_сессию",

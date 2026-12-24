@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-//go:embed *.rech *.out проекты
+//go:embed *.rech *.out проекты websocket
 var files embed.FS
 
 // projectsDir - каталог многофайловых программ, projectEntry - главный файл.

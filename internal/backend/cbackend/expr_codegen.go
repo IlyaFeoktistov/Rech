@@ -934,6 +934,10 @@ func generateIRCallCode(ctx *irGenCtx, e *ir.CallExpr, cName string, isExtern bo
 	// Порядок проверки: builtin (inline C-выражение) -> внешняя функция
 	// (настоящий C-символ, не mangleName) -> обычная функция программы.
 	if code, ok := builtinCallCode(&ctx.builtinFlags, e.Callee, argCodes); ok {
+		if ctx.usesWebSocket {
+			// rech_ws_send_close глушит исключение своим кадром перехвата.
+			ctx.usesExceptions = true
+		}
 		return code, fromIRType(e.Type), nil
 	}
 

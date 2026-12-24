@@ -98,6 +98,9 @@ type builtinFlags struct {
 	usesHTTP bool
 	// usesHTTPStream - "запрос_потоком" (http_stream.go), подразумевает usesHTTP.
 	usesHTTPStream bool
+	// usesWebSocket - функции WebSocket (runtime/websocket): сокеты с TLS,
+	// rech_header_value, Список<Байт>.
+	usesWebSocket bool
 	// usesTimeUnits - "время(единица)" (rech_time_now_in, time_unit.go).
 	usesTimeUnits bool
 	// usesHTTPServer - нужен ли rech_http_accept_request/rech_http_send_response
@@ -818,6 +821,15 @@ func builtinCallCode(flags *builtinFlags, name string, args []string) (string, b
 		// см. package doc tls.go, tlsConnectCode (HTTP highload пункт 5).
 		flags.usesTLS = true
 		return fmt.Sprintf("rech_http_request(%s)", args[0]), true
+	case "открыть_websocket", "принять_websocket", "websocket_отправить", "websocket_отправить_байты",
+		"websocket_получить", "websocket_получить_байты", "websocket_закрыть":
+		flags.usesWebSocket = true
+		flags.usesSockets = true
+		flags.usesTLS = true
+		flags.usesPanic = true
+		flags.usesHTTPHeaders = true
+		flags.usesByteListWrap = true
+		return fmt.Sprintf("%s(%s)", websocketCFuncs[name], strings.Join(args, ", ")), true
 	case httpStreamFuncName:
 		flags.usesHTTP = true
 		flags.usesHTTPStream = true

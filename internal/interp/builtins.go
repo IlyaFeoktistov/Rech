@@ -25,6 +25,9 @@ import (
 // встроена, вызывающий код (evalExpr, *ir.CallExpr) ищет её среди
 // пользовательских функций программы, как и раньше.
 func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
+	if v, ok := evalWebSocketBuiltin(name, args); ok {
+		return v, true
+	}
 	switch name {
 	case "корень":
 		return floatValue(math.Sqrt(args[0].F)), true
