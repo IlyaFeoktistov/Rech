@@ -120,7 +120,7 @@ func compileAndRunDriverSource(t *testing.T, src string, linkFlags ...string) st
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), cPath - файл, только что написанный этим же тестом.
 	cmd := exec.Command(ccPath, append([]string{cPath, "-o", binPath}, linkFlags...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("сборка driver.c: %v\n%s", err, out)
+		failCCompile(t, "сборка driver.c", err, out)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), coroutineDriverTimeout)
 	defer cancel()

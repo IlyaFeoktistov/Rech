@@ -68,7 +68,7 @@ func TestGenerateLibFromIRInitializesStaticsAndGlobals(t *testing.T) {
 	}
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), пути - файлы этого теста.
 	if msg, err := exec.Command(ccPath, "-o", binPath, libPath, mainPath, "-lgc", "-lm").CombinedOutput(); err != nil {
-		t.Fatalf("не собирается: %v\n%s", err, msg)
+		failCCompile(t, "не собирается", err, msg)
 	}
 	// #nosec G204 -- binPath только что собран этим тестом.
 	out, err := exec.Command(binPath).CombinedOutput()

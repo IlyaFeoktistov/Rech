@@ -121,6 +121,6 @@ func TestGenerateFromIREarlyReturnCompilesWithoutReturnMismatch(t *testing.T) {
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), cPath - файл, только что написанный этим же тестом.
 	cmd := exec.Command(ccPath, "-fsyntax-only", "-Werror=return-type", cPath)
 	if msg, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("сгенерированный C не прошёл -Werror=return-type: %v\n%s", err, msg)
+		failCCompile(t, "сгенерированный C не прошёл -Werror=return-type", err, msg)
 	}
 }

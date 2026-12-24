@@ -38,7 +38,7 @@ func TestGeneratedProgramEvaluatesLeftToRight(t *testing.T) {
 	}
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), пути - файлы этого теста.
 	if msg, err := exec.Command(ccPath, cPath, "-o", binPath, "-lgc", "-lm").CombinedOutput(); err != nil {
-		t.Fatalf("не собирается: %v\n%s", err, msg)
+		failCCompile(t, "не собирается", err, msg)
 	}
 	// #nosec G204 -- binPath только что собран этим тестом.
 	got, err := exec.Command(binPath).CombinedOutput()
@@ -107,10 +107,7 @@ func runGeneratedC(t *testing.T, src string, libs ...string) string {
 	// #nosec G204 -- ccPath найден локальным поиском (CC/cc/clang/gcc), пути - файлы этого теста.
 	args := append([]string{cPath, "-o", binPath, "-lgc", "-lm"}, libs...)
 	if msg, err := exec.Command(ccPath, args...).CombinedOutput(); err != nil {
-		if dep := missingTestDependency(string(msg)); dep != "" {
-			t.Skipf("на машине нет %s", dep)
-		}
-		t.Fatalf("не собирается: %v\n%s", err, msg)
+		failCCompile(t, "не собирается", err, msg)
 	}
 	// #nosec G204 -- binPath только что собран этим тестом.
 	got, err := exec.Command(binPath).CombinedOutput()
@@ -125,8 +122,20 @@ func runGeneratedC(t *testing.T, src string, libs ...string) string {
 // найден или линковщик не нашёл -l<имя>), по выводу компилятора C; "" -
 // ошибка другая. Такой тест пропускается, а не падает: OpenSSL/SQLite
 // стоят не везде (Windows без MSYS2).
+//
+// failCCompile - ошибка компилятора C в тесте: пропуск, если на машине нет
+// библиотеки, иначе провал с выводом компилятора.
+func failCCompile(t *testing.T, what string, err error, msg []byte) {
+	t.Helper()
+	if dep := missingTestDependency(string(msg)); dep != "" {
+		t.Skipf("на машине нет %s", dep)
+	}
+	t.Fatalf("%s: %v\n%s", what, err, msg)
+}
 func missingTestDependency(output string) string {
 	for _, dep := range []struct{ marker, name string }{
+		{"gc.h", "Boehm GC"},
+		{"-lgc", "Boehm GC"},
 		{"openssl/ssl.h", "OpenSSL"},
 		{"-lssl", "OpenSSL"},
 		{"sqlite3.h", "SQLite"},
