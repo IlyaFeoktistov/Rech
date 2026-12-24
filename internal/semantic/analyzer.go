@@ -16,6 +16,9 @@ import (
 
 // Analyzer инкапсулирует состояние семантического анализа.
 type Analyzer struct {
+	// usesJSONAny - "сериализовать JSON" значения, внутри которого есть
+	// Значение (json_any.go).
+	usesJSONAny bool
 	// displayNames - ast.Program.DisplayNames: склонение ("новая") - по
 	// имени из исходника, не по имени после линковки модулей.
 	displayNames map[string]string
@@ -226,8 +229,13 @@ func (l *dedupTypeList) add(t ir.Type) {
 	l.order = append(l.order, t)
 }
 
-func (a *Analyzer) registerParseTarget(t ir.Type)             { a.parseTargets.add(t) }
-func (a *Analyzer) registerSerializeTarget(t ir.Type)         { a.serializeTargets.add(t) }
+func (a *Analyzer) registerParseTarget(t ir.Type) { a.parseTargets.add(t) }
+func (a *Analyzer) registerSerializeTarget(t ir.Type) {
+	a.serializeTargets.add(t)
+	if jsonContainsAny(a.entities, t, map[string]bool{}) {
+		a.usesJSONAny = true
+	}
+}
 func (a *Analyzer) registerXMLParseTarget(t ir.Type)          { a.xmlParseTargets.add(t) }
 func (a *Analyzer) registerXMLSerializeTarget(t ir.Type)      { a.xmlSerializeTargets.add(t) }
 func (a *Analyzer) registerYAMLParseTarget(t ir.Type)         { a.yamlParseTargets.add(t) }
@@ -1527,6 +1535,7 @@ func (a *Analyzer) buildIR(prog *ast.Program) (*ir.Program, error) {
 	}
 	out.ParseTargets = a.parseTargets.order
 	out.SerializeTargets = a.serializeTargets.order
+	out.JSONAnyTypes = a.jsonAnyTypes()
 	out.XMLParseTargets = a.xmlParseTargets.order
 	out.XMLSerializeTargets = a.xmlSerializeTargets.order
 	out.YAMLParseTargets = a.yamlParseTargets.order

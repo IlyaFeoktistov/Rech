@@ -130,6 +130,14 @@ func structCompatible(entities map[string]entitySig, t ir.Type, seen map[string]
 	switch t.Kind {
 	case ir.KindInt, ir.KindFloat32, ir.KindFloat, ir.KindString, ir.KindBool, ir.KindDecimal:
 		return nil
+	case ir.KindAny:
+		// Значение - только запись JSON: содержимое по своему настоящему
+		// типу, несериализуемое - паника НеверныйАргумент во время
+		// исполнения (ir.Program.JSONAnyTypes).
+		if format == "JSON" && !parsing {
+			return nil
+		}
+		return errNoPos(CodeBuiltinTarget, "%s не поддержан как цель разбора %s (только примитивы, сущности/структуры и Список<T>)", t, format)
 	case ir.KindNullable:
 		// JSON: null и отсутствующий ключ - Ничто. XML/YAML - пока нет.
 		if format != "JSON" {
@@ -142,6 +150,10 @@ func structCompatible(entities map[string]entitySig, t ir.Type, seen map[string]
 			return errNoPos(CodeNameResolution, "тип %s не найден", t)
 		}
 		if sig.IsList {
+			return structCompatible(entities, sig.ElemType, seen, format, parsing)
+		}
+		if sig.IsDict && format == "JSON" && !parsing && sig.KeyType.Kind == ir.KindString {
+			// Словарь<Строка, T> - JSON-объект (только запись).
 			return structCompatible(entities, sig.ElemType, seen, format, parsing)
 		}
 		if sig.IsDict || sig.IsExternOpaque || sig.IsExternStruct {

@@ -2,16 +2,18 @@
 // json.go: обходит Value по её собственному типу (уже проверенному
 // семантическим анализом на JSON-совместимость, internal/semantic/parse.go,
 // jsonCompatible) и пишет JSON-текст напрямую в strings.Builder - в отличие
-// от разбора, сериализация корректно типизированного значения не может
-// провалиться во время исполнения, поэтому нет отдельного пути ошибки.
+// от разбора, сериализация не проваливается - кроме Значение с содержимым,
+// которое в JSON не переводится (паника НеверныйАргумент).
 package interp
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
+	"github.com/IlyaFeoktistov/Rech/internal/rtmsg"
 )
 
 func (in *Interp) evalSerializeExpr(e *ir.SerializeExpr, env *Env, cc *callCtx) (Value, error) {
@@ -35,6 +37,15 @@ func (in *Interp) evalSerializeExpr(e *ir.SerializeExpr, env *Env, cc *callCtx) 
 
 func (in *Interp) jsonSerialize(sb *strings.Builder, v Value) {
 	switch v.Type.Kind {
+	case ir.KindAny:
+		if v.Boxed == nil || v.Boxed.Type.Kind == ir.KindNull {
+			sb.WriteString("null")
+			return
+		}
+		if !in.jsonAnySerializable(v.Boxed.Type) {
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.JSONNotSerializable(in.display(v.Boxed.Type.String())))
+		}
+		in.jsonSerialize(sb, *v.Boxed)
 	case ir.KindNullable:
 		if v.Nullable == nil {
 			sb.WriteString("null")
@@ -56,6 +67,19 @@ func (in *Interp) jsonSerialize(sb *strings.Builder, v Value) {
 			sb.WriteString("false")
 		}
 	case ir.KindEntity:
+		if v.Obj.coll != nil && v.Obj.coll.template == "Словарь" {
+			sb.WriteByte('{')
+			for i, key := range v.Obj.coll.pairs.keys {
+				if i > 0 {
+					sb.WriteByte(',')
+				}
+				jsonWriteEscapedString(sb, key.S)
+				sb.WriteByte(':')
+				in.jsonSerialize(sb, v.Obj.coll.pairs.vals[i])
+			}
+			sb.WriteByte('}')
+			return
+		}
 		if v.Obj.coll != nil {
 			sb.WriteByte('[')
 			for i, elem := range v.Obj.coll.elems {
@@ -108,4 +132,17 @@ func jsonWriteEscapedString(sb *strings.Builder, s string) {
 		}
 	}
 	sb.WriteByte('"')
+}
+
+// jsonAnySerializable - значение типа t внутри Значение переводится в JSON:
+// примитивы, которые пишет и "сериализовать JSON" без Значение, и
+// сущности/коллекции из ir.Program.JSONAnyTypes (тот же список у cbackend).
+func (in *Interp) jsonAnySerializable(t ir.Type) bool {
+	switch t.Kind {
+	case ir.KindInt, ir.KindFloat32, ir.KindFloat, ir.KindDecimal, ir.KindString, ir.KindBool:
+		return true
+	case ir.KindEntity:
+		return slices.ContainsFunc(in.prog.JSONAnyTypes, func(x ir.Type) bool { return x.Entity == t.Entity })
+	}
+	return false
 }
