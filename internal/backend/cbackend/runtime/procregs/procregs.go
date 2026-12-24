@@ -1,6 +1,6 @@
-// Мини-отладчик, tier3 - регистры процессора и точки останова - см.
+// Мини-отладчик: регистры процессора и точки останова - см.
 // package doc internal/semantic/procregs.go. Три ветки на платформу тем
-// же приёмом, что и runtime/procmem (tier1/tier2) - ЯВНО #if defined(__linux__)
+// же приёмом, что и runtime/procmem (память) - ЯВНО #if defined(__linux__)
 // /#elif defined(_WIN32)/#else, не "#ifndef _WIN32".
 //
 // Таблица точек останова (rech_bp_table) - общая для обеих платформ,
@@ -9,11 +9,11 @@
 // внутреннем шаге через уже поставленную точку в "возобновить".
 //
 // Таблица Windows-сессий DebugActiveProcess (rech_win_dbg_t/rech_win_
-// session_*) объявлена в runtime/procmem (tier1), не здесь - "подключиться_к_
-// процессу" на Windows теперь тоже реально останавливает процесс через
-// DebugActiveProcess (нужно ОБЕИМ сторонам - и tier1 attach/detach, и
+// session_*) объявлена в runtime/procmem, не здесь - "подключиться_к_
+// процессу" на Windows останавливает процесс через DebugActiveProcess
+// (нужно ОБЕИМ сторонам - и attach/detach в procmem, и
 // этому файлу), см. её package doc там же про причину. "прочитать_
-// память"/"записать_память"/"найти_байты" (tier1/tier2) от этой таблицы
+// память"/"записать_память"/"найти_байты" от этой таблицы
 // не зависят вовсе (свои OpenProcess).
 package procregs
 
@@ -127,12 +127,10 @@ static int rech_bp_find(long long pid, long long addr, unsigned char *out, int r
 }
 
 #if defined(__linux__)
-// rech_ptrace_peek_byte/rech_ptrace_poke_byte - ЕДИНСТВЕННЫЙ надёжный
+// rech_ptrace_peek_byte/rech_ptrace_poke_byte - единственный надёжный
 // способ править код исполняемого процесса через ptrace -
-// process_vm_writev (в отличие от process_vm_readv) уважает обычные права
-// страницы, а текстовый сегмент почти всегда r-xp (без записи) - живой
-// найденный баг: "точка_останова" писала 0xCC через process_vm_writev,
-// падала на readonly-странице кода. PTRACE_POKETEXT/PEEKTEXT - единственная
+// process_vm_writev уважает права страницы, а текстовый сегмент почти
+// всегда r-xp (без записи). PTRACE_POKETEXT/PEEKTEXT - единственная
 // операция ядра, которой явно разрешено писать в code-страницы процесса
 // вне зависимости от их обычных прав (специально для отладчиков) - работает
 // целыми машинными словами (sizeof(long) байт), не отдельными байтами,
@@ -396,9 +394,9 @@ static long long rech_proc_resume(%[2]s p) {
         }
         if (ev.dwDebugEventCode == EXCEPTION_DEBUG_EVENT &&
             ev.u.Exception.ExceptionRecord.ExceptionCode == EXCEPTION_BREAKPOINT) {
-            // Живой найденный баг: ЛЮБОЙ EXCEPTION_BREAKPOINT здесь - не
-            // обязательно НАША точка останова - DebugActiveProcess на уже
-            // запущенном процессе сама вставляет один синтетический
+            // EXCEPTION_BREAKPOINT - не обязательно НАША точка останова:
+            // DebugActiveProcess на уже запущенном процессе сама вставляет
+            // один синтетический
             // "attach breakpoint" (ntdll!DbgBreakPoint, стандартное
             // поведение Windows debug API - сигнал "подключение
             // завершено") - принимать его за нашу точку останова

@@ -106,22 +106,14 @@ typedef struct rech_http2_session {
     // rech_http2_accept_session/rech_http2_new_session/rech_grpcs_*
     // (SessionOpsCode/grpc.go), не здесь.
     void *tls_ssl;
-    // ssl_io_lock - ЖИВОЙ НАЙДЕННЫЙ БАГ (grpcs, Шаг 95): один SSL* не
-    // потокобезопасен для ОДНОВРЕМЕННЫХ SSL_read/SSL_write из разных
-    // потоков ОС (io_thread читает, произвольный вызывающий поток пишет
-    // через send_cb под sess->lock) - портит внутреннее состояние
-    // TLS-записи, воспроизведено живым прогоном (SSL_ERROR_SSL на обеих
-    // сторонах сразу, сессия зависает навечно). НЕ переиспользует sess->
-    // lock для этого - SSL_read блокируется до 50мс (SO_RCVTIMEO,
-    // rech_http2_start_thread) - удержание sess->lock на всё это время
-    // держало бы ЗАБЛОКИРОВАННЫМИ вообще все http2_*/grpc_*-функции
-    // (тоже нужен sess->lock) почти постоянно - живая находка ВТОРОГО
-    // порядка (первая попытка чинить через sess->lock), не гипотетически.
-    // rech_http2_locked_read/send_cb (CallbacksCode) используют
-    // pthread_mutex_TRYlock на ЭТОМ отдельном мьютексе - кто не успел,
-    // тот НЕ ждёт, а отступает (EAGAIN у чтения, NGHTTP2_ERR_WOULDBLOCK у
-    // записи - оба уже штатно обрабатываются существующей логикой цикла/
-    // nghttp2 без единой правки в ней).
+    // ssl_io_lock - один SSL* нельзя одновременно читать и писать из
+    // разных потоков ОС (io_thread читает, вызывающий поток пишет через
+    // send_cb) - портится состояние TLS-записи. Отдельный от sess->lock:
+    // SSL_read ждёт до 50 мс (SO_RCVTIMEO), и держать на это время
+    // sess->lock значило бы почти постоянно блокировать все http2_*/
+    // grpc_*-функции. rech_http2_locked_read/send_cb берут его через
+    // pthread_mutex_trylock и при занятом отступают (EAGAIN у чтения,
+    // NGHTTP2_ERR_WOULDBLOCK у записи - штатные "повторить позже").
     pthread_mutex_t ssl_io_lock;
 
     pthread_t thread;
@@ -271,9 +263,9 @@ static void rech_http2_enqueue(rech_http2_session_t *sess, int32_t stream_id) {
 // заголовков/данных/закрытия потока, отправка исходящих байт на сокет,
 // поставщик данных для DATA-фреймов (читает из stream->send_buf, отдаёт
 // EOF+трейлеры, когда http2_завершить_поток пометил send_eof и буфер
-// вычерпан). usesTLS - grpcs (Шаг 95): send_cb/io_thread читают/пишут
-// через SSL_write/SSL_read, когда sess->tls_ssl не NULL, иначе как раньше
-// (recv/send) - функция, не const, ЧТОБЫ эта ветка не появлялась вовсе в
+// вычерпан). usesTLS - grpcs: send_cb/io_thread читают/пишут
+// через SSL_write/SSL_read, когда sess->tls_ssl не NULL, иначе
+// recv/send - функция, не const, ЧТОБЫ эта ветка не появлялась вовсе в
 // программе без единого TLS-биндинга (undefined-символ SSL_read/SSL_write
 // без <openssl/ssl.h>, включаемого только при usesTLS - см. package doc
 // поля tls_ssl, SessionTypedefCode).
@@ -282,30 +274,11 @@ func CallbacksCode(usesTLS bool) string {
 	recvExpr := "recv(sess->fd, buf, sizeof(buf), 0)"
 	sslIOHelpers := ""
 	if usesTLS {
-		// rech_http2_locked_send/rech_http2_locked_read - ЖИВОЙ НАЙДЕННЫЙ
-		// БАГ (grpcs, Шаг 95): один SSL* не потокобезопасен для
-		// ОДНОВРЕМЕННЫХ SSL_read/SSL_write из разных потоков ОС (io_thread
-		// читает, произвольный вызывающий поток пишет через send_cb) -
-		// портит внутреннее состояние TLS-записи, воспроизведено живым
-		// прогоном (SSL_ERROR_SSL на обеих сторонах сразу, сессия зависает
-		// навечно). ПЕРВАЯ попытка чинить через sess->lock (уже
-		// сериализующий SSL_write у всех вызывающих) провалилась ВТОРЫМ
-		// живым багом - SSL_read блокируется до 50мс (SO_RCVTIMEO,
-		// rech_http2_start_thread) - удержание sess->lock всё это время
-		// держало все http2_*/grpc_*-функции заблокированными почти
-		// постоянно (io_thread снова захватывает sess->lock фактически
-		// сразу после освобождения, на следующий опрос) - ГОЛОДАНИЕ
-		// основного потока, тоже воспроизведено живым прогоном (стало
-		// только хуже - зависало почти всегда, не изредка). Отдельный
-		// ssl_io_lock (rech_http2_session_t, SessionTypedefCode) +
-		// pthread_mutex_TRYlock с двух сторон - кто не успел, тот НЕ ждёт:
-		// send_cb при занятом мьютексе возвращает NGHTTP2_ERR_WOULDBLOCK
-		// (штатный сигнал nghttp2 "повтори позже" - сам io_thread зовёт
-		// nghttp2_session_send на каждой итерации, повтор произойдёт очень
-		// скоро), io_thread при занятом мьютексе выставляет errno=EAGAIN
-		// (уже штатно обрабатывается существующей веткой цикла "не
-		// сломано, просто нет данных сейчас, повторить" - ни единой правки
-		// в самом цикле не потребовалось).
+		// rech_http2_locked_send/rech_http2_locked_read - доступ к SSL*
+		// под ssl_io_lock через trylock (см. поле ssl_io_lock): при
+		// занятом send_cb возвращает NGHTTP2_ERR_WOULDBLOCK (io_thread
+		// зовёт nghttp2_session_send на каждой итерации - повтор скоро),
+		// io_thread ставит errno=EAGAIN ("данных пока нет").
 		sendExpr = "rech_http2_locked_send(sess, data, length)"
 		recvExpr = "rech_http2_locked_read(sess, buf, sizeof(buf))"
 		sslIOHelpers = `static ssize_t rech_http2_locked_send(rech_http2_session_t *sess, const uint8_t *data, size_t length) {
@@ -391,10 +364,7 @@ static int rech_http2_on_frame_recv(nghttp2_session *ng, const nghttp2_frame *fr
     }
     // END_STREAM может прийти и на DATA-фрейме (тело запроса без трейлеров
     // - трейлеры только у ОТВЕТА, см. http2_отправить_трейлер), не только
-    // на HEADERS (трейлерном) - ЖИВОЙ НАЙДЕННЫЙ БАГ: пока recv_eof
-    // выставлялся только по HEADERS, http2_прочитать_всё (ждёт именно
-    // recv_eof, в отличие от http2_прочитать_данные, которой достаточно
-    // уже накопленных байт) вешалось навечно на чтении тела запроса.
+    // на HEADERS (трейлерном): http2_прочитать_всё ждёт именно recv_eof.
     if (st && (frame->hd.type == NGHTTP2_HEADERS || frame->hd.type == NGHTTP2_DATA) &&
         (frame->hd.flags & NGHTTP2_FLAG_END_STREAM)) {
         st->recv_eof = 1;
@@ -451,11 +421,10 @@ static ssize_t rech_http2_data_read_cb(nghttp2_session *ng, int32_t stream_id, u
         if (st->send_eof) {
             *data_flags |= NGHTTP2_DATA_FLAG_EOF;
             if (st->trailer_count > 0 && !st->trailers_sent) {
-                // NGHTTP2_DATA_FLAG_NO_END_STREAM - ЖИВОЙ НАЙДЕННЫЙ БАГ: без
-                // него nghttp2 сам ставит END_STREAM на этот DATA-фрейм, и
-                // последующий nghttp2_submit_trailer молча не долетает до
-                // получателя (поток уже закрыт с его точки зрения) - см.
-                // nghttp2.h, доку у nghttp2_submit_trailer.
+                // NGHTTP2_DATA_FLAG_NO_END_STREAM: без него nghttp2 сам
+                // ставит END_STREAM на этот DATA-фрейм, и следующий
+                // nghttp2_submit_trailer не доходит (поток уже закрыт) -
+                // см. nghttp2.h, nghttp2_submit_trailer.
                 *data_flags |= NGHTTP2_DATA_FLAG_NO_END_STREAM;
                 nghttp2_nv *nva = rech_http2_build_nv(st->trailer_names, st->trailer_values, st->trailer_count);
                 nghttp2_submit_trailer(ng, stream_id, nva, (size_t)st->trailer_count);
@@ -511,7 +480,7 @@ static void *rech_http2_io_thread(void *arg) {
 }
 
 // acceptSessionAcceptCode - только САМ accept() внутри rech_http2_
-// accept_session (Шаг 95, grpcs) - единственный фрагмент в SessionOpsCode,
+// accept_session - единственный фрагмент в SessionOpsCode,
 // которому нужно различать usesTLS: обычный accept() (openssl вообще не
 // подключён программе без единого TLS-биндинга) против rech_accept
 // (tls.go - единственная точка настоящего accept()+SSL_accept, тот же
@@ -523,8 +492,8 @@ static void *rech_http2_io_thread(void *arg) {
 // слушателя с установленным таймаутом, но обрабатывается всегда, для
 // общности) - fd потока извлекается ПОСЛЕ первого настоящего accept, а не
 // заменяется отдельной функцией, чтобы всё остальное тело rech_http2_
-// accept_session (создание сессии/nghttp2_session_server_new/...) осталось
-// буквально тем же кодом, что и раньше.
+// accept_session (создание сессии/nghttp2_session_server_new/...) было
+// общим для обоих вариантов.
 func acceptSessionAcceptCode(usesTLS bool, acceptFailedMsg, optSocketC string) string {
 	if !usesTLS {
 		return fmt.Sprintf(`rech_socket_t fd = accept(listener, NULL, NULL);
@@ -580,16 +549,9 @@ func SessionOpsCode(usesTLS bool, streamC, optStringC, byteListC, optSocketC str
 // разделяемый лениво-инициализированный синглтон - nghttp2_session_*_new
 // КОПИРУЕТ все поля callbacks в саму сессию (см. её документацию - "session
 // does not store callbacks"), поэтому объект нужен ровно на время самого
-// вызова и сразу удаляется. НАЙДЕННЫЙ ЖИВОЙ БАГ (не гипотетический) - более
-// ранняя версия использовала общий "static nghttp2_session_callbacks *cbs"
-// с ленивой инициализацией БЕЗ мьютекса - клиентская и серверная сессии
-// создаются практически одновременно, каждая в своём потоке ОС, и вторая
-// могла получить указатель на ЕЩЁ НЕ ДОЗАПОЛНЕННЫЙ объект (гонка на
-// "cbs != NULL" против последовательности nghttp2_session_callbacks_set_*)-
-// колбэки на данные/заголовки молча не срабатывали, HTTP/2-сессия зависала
-// без единого события. Свежий объект на каждый вызов стоит недорого
-// (маленькая структура, создаётся один раз на всю жизнь сессии) и полностью
-// исключает эту гонку.
+// вызова и сразу удаляется. Общий лениво создаваемый объект был бы гонкой:
+// сессии создаются одновременно в разных потоках ОС, и вторая могла бы
+// получить ещё не заполненный объект. Свежий объект на сессию - копеечный.
 static nghttp2_session_callbacks *rech_http2_new_callbacks(void) {
     nghttp2_session_callbacks *cbs;
     nghttp2_session_callbacks_new(&cbs);
@@ -634,13 +596,10 @@ static rech_http2_session_t *rech_http2_new_session(const char *host, long long 
         rech_error_as(RECH_ERR_NETWORK, "%[3]s");
     }
     // nghttp2_session_client_new САМА ставит клиентский connection preface
-    // ("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") в очередь на отправку - НАЙДЕННЫЙ
-    // ЖИВОЙ БАГ (не по документации, а по факту): более ранняя версия ЕЩЁ
-    // РАЗ отправляла его вручную ("сырым" send() до submit_settings) -
-    // сервер получал preface ДВАЖДЫ подряд и рвал соединение
-    // (NGHTTP2_PROTOCOL_ERROR), приняв вторую копию за испорченный
-    // SETTINGS-фрейм. Ручная отправка не нужна вовсе - nghttp2_session_send
-    // ниже сама пришлёт preface + SETTINGS одним вызовом send_callback.
+    // ("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n") в очередь на отправку - вручную
+    // его слать нельзя (сервер получит дважды и разорвёт соединение с
+    // NGHTTP2_PROTOCOL_ERROR): nghttp2_session_send ниже пришлёт preface +
+    // SETTINGS одним вызовом send_callback.
     nghttp2_submit_settings(sess->ng, NGHTTP2_FLAG_NONE, NULL, 0);
     nghttp2_session_send(sess->ng);
     rech_http2_start_thread(sess);

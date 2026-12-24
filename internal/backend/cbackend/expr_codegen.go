@@ -141,7 +141,7 @@ func generateIRExpr(ctx *irGenCtx, e ir.Expr) (string, valueType, error) {
 	case *ir.ThisExpr:
 		// this_ - параметр метода, указатель всегда, вне зависимости от
 		// того, "сущность" её тип или "структура" (получатель метода -
-		// общее исключение из копирования, шаг 12). Но
+		// общее исключение из копирования). Но
 		// "видимая" форма ЗНАЧЕНИЯ этого типа - то, что ожидают FieldAccess/
 		// присваивание/возврат/передача параметром - должна совпадать с
 		// формой, в которой этот тип представлен everywhere: указатель для
@@ -436,7 +436,7 @@ func generateIRUnaryExpr(ctx *irGenCtx, e *ir.UnaryExpr) (string, valueType, err
 // generateIRBinaryExpr доверяет типам, уже разрешённым internal/semantic
 // (e.Type, ir.TypeOf(e.Left/e.Right)) - в отличие от cbackend.genBinaryExpr
 // сам не перепроверяет допустимость операции для этих типов,
-// это уже сделано семантическим анализом один раз (шаг 5.b), а не заново в
+// это уже сделано семантическим анализом один раз, а не заново в
 // каждом backend'е.
 func generateIRBinaryExpr(ctx *irGenCtx, e *ir.BinaryExpr) (string, valueType, error) {
 	lc, _, err := generateIRExpr(ctx, e.Left)

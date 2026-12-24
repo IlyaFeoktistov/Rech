@@ -1,5 +1,5 @@
 // TLS для "слушать_tcp_защищённо" (сервер) и "запрос" по адресу с
-// "https://" (клиент, HTTP highload пункт 5) - биндинг к
+// "https://" (клиент) - биндинг к
 // OpenSSL (libssl/libcrypto), НЕ собственная реализация: в отличие от
 // SHA-256/HMAC (crypto.go - самостоятельный C, принцип "не тянуть внешнюю
 // библиотеку туда, где хватает стандартного алгоритма") настоящий TLS
@@ -108,7 +108,7 @@ static SSL *rech_tls_conn(rech_socket_t fd) {
 // rech_tls_unregister - снимает запись fd (соединения ИЛИ слушателя) из
 // реестра и возвращает её вызывающему коду (rech_close_socket) для
 // освобождения SSL/SSL_CTX - NULL, если fd в реестре не было (обычный
-// сокет, закрывается как раньше).
+// сокет, закрывается обычным close).
 static rech_tls_entry_t *rech_tls_unregister(rech_socket_t fd) {
     RECH_TLS_LOCK();
     rech_tls_entry_t **pp = &rech_tls_registry;
@@ -190,9 +190,8 @@ static void rech_send(rech_socket_t s, const char *data) {
 // (builtins_shared.go, вариант без TLS) - ТА ЖЕ роль здесь: единственная
 // точка настоящего чтения, через которую идут rech_recv ниже,
 // rech_recv_http_request (httpserver.go) и rech_recv_until_close
-// (httpHelpers) - без этого TLS работал бы только для "получить" напрямую,
-// но не для HTTP-сервера/клиента поверх него (найденный и исправленный
-// баг - "принять_http" зависал, читая ещё зашифрованные байты raw recv()).
+// (httpHelpers) - так TLS прозрачен и для HTTP-сервера/клиента поверх
+// сокета, не только для "получить".
 static long long rech_socket_read_raw(rech_socket_t s, char *buf, long long max) {
     SSL *ssl = rech_tls_conn(s);
     return ssl != NULL ? SSL_read(ssl, buf, (int)max) : recv(s, buf, (int)max, 0);

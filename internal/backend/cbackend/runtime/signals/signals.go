@@ -27,11 +27,10 @@ package signals
 // не когда вызваны настоящей аппаратной ошибкой самой программы.
 //
 // SIGSTKFLT/SIGPWR (ordinal 20/29) - дополнительно обёрнуты в "#ifdef
-// __linux__" внутри POSIX-ветки (не просто "#ifndef _WIN32") - живой
-// найденный баг: это расширения Linux/glibc, на macOS (BSD-сигналы) этих
-// символов не существует вовсе - без этой границы файл не собирался на
-// macOS (см. internal/interp/signals_darwin.go - там оба ordinal'а
-// помечены sigUnsupported тем же принципом).
+// __linux__" внутри POSIX-ветки (не просто "#ifndef _WIN32") - это
+// расширения Linux/glibc, на macOS (BSD-сигналы) этих символов нет
+// (internal/interp/signals_darwin.go помечает оба ordinal'а
+// sigUnsupported).
 //
 // #ifdef _WIN32 - sigaction недоступен вовсе (не POSIX API); MinGW CRT
 // определяет лишь малую часть перечисленных здесь имён сигналов (SIGINT/

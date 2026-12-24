@@ -63,7 +63,7 @@ const byteListType = "Список<Байт>"
 // Символьной таблицы переменных здесь, в отличие от AST-пути, нет вообще -
 // IR-узлы (Identifier.Type, BinaryExpr.Type) уже несут тип, разрешённый
 // internal/semantic, генератору достаточно его прочитать, а не искать по
-// имени - в этом и смысл шага 5 (тип решается один раз, не в каждом
+// имени - в этом и смысл (тип решается один раз, не в каждом
 // backend'е заново).
 type irGenCtx struct {
 	// release - релизная сборка (ir.Program.Release): без стека вызовов
@@ -410,7 +410,7 @@ type irGenCtx struct {
 	// ir.BreakStmt/ir.ContinueStmt (emitLoopJump, break_continue.go).
 	// "прервать N"/"продолжить N" индексирует его с конца:
 	// loopStack[len(loopStack)-N] - N-й по счёту цикл, считая текущий (N=1 -
-	// как раньше, ближайший). cleanupBase - len(cleanupStack) В МОМЕНТ входа
+	// ближайший). cleanupBase - len(cleanupStack) В МОМЕНТ входа
 	// в тело ЭТОГО цикла: "прервать"/"продолжить" обязаны прогнать
 	// (restoreCatchTop/"окончательно") только действия, добавленные ВНУТРИ
 	// цикла (вложенным "попытаться" МЕЖДУ началом цикла и самой инструкцией,
@@ -549,16 +549,9 @@ func (ctx *irGenCtx) receiverIsPointer(receiver ir.Expr) bool {
 // семантика по умолчанию - сущность как указатель, GC_MALLOC), а не
 // "структура" (по значению), ИЛИ generic-инстанциация (Список<T>/
 // Стопка<T>/Очередь<T>/Словарь<К, В>, ctx.generics - они регистрируются
-// отдельно, в prog.Generics, не в prog.Entities). Generic-коллекции - тоже
-// ссылочные (тем же принципом, что и обычные сущности) - раньше были
-// представлены "по значению" (сама обёртка-структура копировалась при
-// передаче аргументом/присваивании, хотя её ВНУТРЕННИЙ буфер-указатель
-// оставался общим) - это расходилось с interp (Go-карта/срез внутри
-// значения - тот же объект при копировании) и приводило к молчаливой
-// потере мутаций после того, как копия проходила через resize
-// (генерация нового буфера видна только в ТОЙ копии, где он произошёл) -
-// найдено и задокументировано в (Шаг 28) при написании
-// examples/проекты/http_сервер, исправлено здесь.
+// отдельно, в prog.Generics, не в prog.Entities). Generic-коллекции -
+// ссылочные, как в interp: копия обёртки по значению делила бы буфер, но
+// resize в одной копии не был бы виден в другой - мутации терялись бы.
 func (ctx *irGenCtx) entityIsRef(name string) bool {
 	if ent, ok := ctx.entities[name]; ok {
 		return !ent.IsStruct
@@ -580,7 +573,7 @@ func GenerateFromIR(prog *ir.Program) (string, error) {
 // (.rechi), РАЗБИТЫЙ по исходным файлам библиотеки (см. package doc
 // interfacestub.GenerateByFile) - ключ карты - путь файла-источника
 // относительно libRoot без расширения, "" у libRoot == "" (без файла
-// проекта - один плоский результат, как раньше).
+// проекта - один плоский результат).
 func GenerateLibFromIR(prog *ir.Program, libRoot string) (cSource, header string, interfaceStubs map[string]string, err error) {
 	cSource, err = generateSource(prog, true)
 	if err != nil {
@@ -930,9 +923,8 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// typedefsAfterCallables.
 	var genericsCode, genericsCodeAfterCallables, genericsCodeAfterEntities, indexSafeGetCode, toListCode strings.Builder
 	usesGenerics := len(prog.Generics) > 0
-	// hasStructTargets - вычислена здесь (не там, где раньше использовалась
-	// единственный раз, ниже), потому что теперь нужна РАНЬШЕ - см. package
-	// doc ctx.includesStringH.
+	// hasStructTargets - здесь, потому что нужна для ctx.includesStringH
+	// (см. его package doc).
 	hasStructTargets := len(prog.ParseTargets) > 0 || len(prog.SerializeTargets) > 0 || len(prog.XMLParseTargets) > 0 || len(prog.XMLSerializeTargets) > 0 || len(prog.YAMLParseTargets) > 0 || len(prog.YAMLSerializeTargets) > 0 || len(prog.ProtobufParseTargets) > 0 || len(prog.ProtobufSerializeTargets) > 0
 	genericByName := make(map[string]ir.GenericInstantiation, len(prog.Generics))
 	for _, g := range prog.Generics {
@@ -1196,25 +1188,12 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		body.WriteString(fnCode)
 	}
 
-	// ctx.usesHTTP2 => ctx.usesSockets - ЖИВОЙ НАЙДЕННЫЙ БАГ: http2SessionOpsCode/
-	// http2CallbacksCode (http2.go) эмитируются ОДНИМ блоком целиком при
-	// usesHTTP2 - внутри БЕЗУСЛОВНО есть rech_http2_accept_session/rech_
-	// http2_io_thread/rech_http2_start_thread, которые зовут accept()/recv()/
-	// setsockopt() напрямую (нужны <sys/socket.h>/<errno.h>/... - emitted
-	// ниже, только если ctx.usesSockets) - но usesSockets выставляют ТОЛЬКО
-	// диспетчеризации http2_принять_сессию/новая_http2_сессия/http2_закрыть_
-	// сессию (builtins_shared.go) - ни одна из grpc_*/http2_открыть_поток/
-	// http2_отправить_данные/... (работают уже НАД готовой сессией, сама
-	// сессия установлена в ДРУГОМ месте программы, а то и в другом файле,
-	// пришедшем через "использовать") этого не делает. Программа/библиотека,
-	// вызывающая ТОЛЬКО такие функции (например, сгенерированная "rech
-	// proto" клиентская обёртка Сервис_Метод(сессия: HTTP2Сессия, ...) -
-	// сессию открывает ВЫЗЫВАЮЩАЯ программа, не сама обёртка) падала на
-	// "unknown type name"/implicit-declaration у cc - найдено на "rech
-	// build --lib" файла со сгенерированными gRPC-стабами (Шаг 96), без
-	// единого вызова http2_принять_сессию/новая_http2_сессия в НЕЙ САМОЙ
-	// (маскировалось в обычной сборке до сих пор тем, что проверенные
-	// программы попутно ещё и открывали сессию в той же единице трансляции).
+	// ctx.usesHTTP2 => ctx.usesSockets: рантайм HTTP/2 (http2.go)
+	// эмитируется одним блоком и сам зовёт accept()/recv()/setsockopt(),
+	// а сетевые заголовки подключаются только при usesSockets. Программа
+	// может работать с уже открытой сессией (grpc_*/http2_открыть_поток,
+	// например клиентская обёртка "rech proto" в библиотеке), ни разу не
+	// открывая её сама.
 	if ctx.usesHTTP2 {
 		ctx.usesSockets = true
 	}
@@ -1269,9 +1248,8 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		// зовёт rech_show_<Сущность>, а функция показа самой "Пользователь"
 		// тоже может (рекурсивно, через ДРУГОЕ своё поле) звать
 		// rech_show_<та же или другая коллекция> - настоящий цикл между
-		// определениями, ЛЮБОЙ фиксированный порядок проходов (как раньше -
-		// сначала generics-без-сущности, потом сущности, потом остальные
-		// generics) его не решает. Прототипы снимают вопрос порядка
+		// определениями, ЛЮБОЙ фиксированный порядок проходов его не
+		// решает. Прототипы снимают вопрос порядка
 		// полностью - как и у protos ниже для методов/конструкторов.
 		for _, ent := range prog.Entities {
 			paramType := entityCName(ctx, ent.Name)
@@ -1468,9 +1446,8 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		// process_vm_readv/process_vm_writev + struct iovec. <sys/wait.h> -
 		// waitpid, сразу после PTRACE_ATTACH (см. package doc procmem.go).
 		// Именно "__linux__", не "#ifndef _WIN32" - обе функции
-		// process_vm_readv/writev - расширения Linux (см. package doc
-		// procmem.go про уже найденный баг того же класса у SIGSTKFLT/
-		// SIGPWR). На Windows ничего из этого не нужно - OpenProcess/
+		// process_vm_readv/writev - расширения Linux, на macOS их нет.
+		// На Windows ничего из этого не нужно - OpenProcess/
 		// ReadProcessMemory/WriteProcessMemory уже объявлены через
 		// windows.h, подключённый безусловно выше.
 		sb.WriteString("#ifdef __linux__\n#include <sys/ptrace.h>\n#include <sys/uio.h>\n#include <sys/wait.h>\n#include <sys/types.h>\n#include <unistd.h>\n#endif\n")
@@ -1487,7 +1464,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		// различают "истёк таймаут" (EAGAIN/EWOULDBLOCK) от настоящей
 		// ошибки accept() - на Windows та же проверка идёт через
 		// WSAGetLastError()/WSAETIMEDOUT (winsock2.h), errno там не нужен.
-		// <fcntl.h> - "принять" на корутине (Шаг 132, plainSocketOpsCode)
+		// <fcntl.h> - "принять" на корутине (plainSocketOpsCode)
 		// временно переводит слушающий сокет в неблокирующий режим
 		// (fcntl/F_GETFL/F_SETFL/O_NONBLOCK) перед accept() - дубль с
 		// ctx.usesSubprocess выше безвреден (обычный include guard).
@@ -1599,23 +1576,11 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	sb.WriteString(panicPrototypes)
 	appendCodeIf(&sb, ctx.usesArrayIndex, arrayIndexHelper)
 	// concurrency.CoroutineRuntimeCode (runtime/concurrency/coroutine.go) -
-	// ЗДЕСЬ, не рядом с taskCode/
-	// coroTaskCode ниже (как было раньше, до Шага 132): rech_accept/
-	// rech_send_raw/rech_socket_read_raw (plainSocketOpsCode,
-	// builtins_shared.go, эмитируется дальше по файлу как часть
-	// socketHelpers) теперь тоже ссылаются на rech_coro_current/
-	// rech_coro_wait_readable/writable текстом - объявление обязано
-	// предшествовать первому использованию, а socketHelpers эмитируется
-	// значительно раньше, чем прежнее место (около taskCode). Зависит
-	// только от rech_panic (сразу выше - panicGate безусловно true для
-	// любой программы, см. её package doc про usesNullables/"?Сокет") и
-	// "#include <gc.h>" (эмитирован ещё раньше, в начале файла) - никаких
-	// других зависимостей у самого рантайма корутин нет. Гейтится
-	// ctx.usesCoroutines (есть хотя бы одна "дождаться <асинхронная
-	// функция>") ИЛИ ctx.usesSockets (сетевые builtin'ы теперь ВСЕГДА
-	// корутино-осведомлены во время исполнения - см. package doc
-	// plainSocketOpsCode, Шаг 132) - программа без обоих вовсе не платит
-	// за ucontext/epoll/kqueue рантайм.
+	// до socketHelpers: rech_accept/rech_send_raw/rech_socket_read_raw
+	// (plainSocketOpsCode) зовут rech_coro_current/rech_coro_wait_readable/
+	// writable. Зависит только от rech_panic (выше) и <gc.h>. Нужен при
+	// "дождаться <асинхронная функция>" (usesCoroutines) или при любой сети
+	// (usesSockets - сетевые функции уступают корутине во время ожидания).
 	appendCodeIf(&sb, ctx.usesCoroutines || ctx.usesSockets, concurrency.CoroutineRuntimeCode)
 	appendCodeIf(&sb, ctx.usesCoroutines || ctx.usesSockets, concurrency.CoroutineRuntimeWindowsCode)
 	appendCodeIf(&sb, ctx.usesCurrentOS, currentOSHelper)
@@ -1882,14 +1847,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// ниже (файловый ввод-вывод), и httpBytesHelpers (сетевой) - общий
 	// флаг, эмитится РОВНО один раз для программы, использующей и то, и
 	// другое сразу.
-	// ctx.usesProcMem - живой найденный баг: rech_proc_read (procmem.go,
-	// эмитируется ОДНИМ куском со всеми функциями мини-отладчика при
-	// подключиться_к_процессу/отключиться_от_процесса/регистры_процесса/
-	// точке останова/возобновить - не только настоящем чтении памяти)
-	// безусловно зовёт rech_bytes_wrap - гейтить отдельным флагом на
-	// КАЖДОМ вызывающем месте (internal/backend/cbackend/builtins_
-	// shared.go) ненадёжно, легко забыть при следующей функции того же
-	// семейства - надёжнее здесь, в точке эмиссии самого rech_proc_read.
+	// ctx.usesProcMem: rech_proc_read (procmem.go) эмитируется одним куском
+	// со всеми функциями мини-отладчика и зовёт rech_bytes_wrap - условие
+	// здесь, в точке эмиссии, а не у каждой функции отладчика.
 	appendCodeIf(&sb, ctx.usesByteListWrap || ctx.usesProcMem, bytesio.WrapHelper(mangleType(byteListType)))
 	// http2SessionOpsCode - после socketHelpers/socketHelpersTLS
 	// (rech_connect_tcp) И bytesWrapHelper выше (rech_http2_read_data зовёт
@@ -2025,7 +1985,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// (Целое).
 	appendCodeIf(&sb, ctx.usesSleep, process.Helpers)
 	// Не зависит от typedefs вообще (только примитивы) - здесь же просто
-	// для единообразия с остальными builtin-хелперами шага 8.
+	// для единообразия с остальными builtin-хелперами.
 	appendCodeIf(&sb, ctx.usesRandom, crypto.RandomHelpers)
 	// Не зависит от typedefs - только примитивы (const char *) - после
 	// panicPrototypes выше (rech_substring зовёт rech_panic).

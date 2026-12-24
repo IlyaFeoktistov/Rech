@@ -159,7 +159,7 @@ func exceptionRuntimeCode(ctx *irGenCtx) string {
 	sb.WriteString("    void *exc;\n")
 	fmt.Fprintf(&sb, "} %s;\n", catchFrameType)
 	// rech_catch_top - per-поток (не общий на процесс): без этого
-	// "попытаться" в одном потоке ОС (шаг 15) видело бы/портило кадры
+	// "попытаться" в одном потоке ОС видело бы/портило кадры
 	// другого - RECH_THREAD_LOCAL (concurrency.ThreadLocalMacro, не C11
 	// _Thread_local - не на всех тулчейнах, которые нужно поддерживать)
 	// определён безусловно в GenerateFromIR (нужен и rech_trace, trace.go,
