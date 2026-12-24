@@ -51,7 +51,7 @@ func (in *Interp) networkNode(mode int64, host string, port int64) Value {
 		}
 		return connValue(c)
 	default:
-		panicRuntime("%s", rtmsg.SocketUnknownMode)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketUnknownMode)
 		return Value{}
 	}
 }
@@ -89,10 +89,10 @@ func listenTLS(port int64, certFile, keyFile string) Value {
 // internal/semantic/network.go, datagramFields.
 func (in *Interp) recvFrom(sock Value, max int64) Value {
 	if sock.PacketConn == nil {
-		panicRuntime("%s", rtmsg.SocketWrongKind)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 	}
 	if max <= 0 {
-		panicRuntime("%s", rtmsg.SocketRecvInvalidMax)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketRecvInvalidMax)
 	}
 	buf := make([]byte, max)
 	n, addr, err := sock.PacketConn.ReadFrom(buf)
@@ -117,7 +117,7 @@ func (in *Interp) recvFrom(sock Value, max int64) Value {
 // отдельного "подключения".
 func (in *Interp) sendTo(sock Value, data, addr string, port int64) {
 	if sock.PacketConn == nil {
-		panicRuntime("%s", rtmsg.SocketWrongKind)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 	}
 	target, err := net.ResolveUDPAddr("udp", net.JoinHostPort(addr, strconv.FormatInt(port, 10)))
 	if err != nil {

@@ -66,7 +66,7 @@ static %[1]s *rech_bytes_from_string(const char *s) {
 func IOHelpers(mangledByteList string) string {
 	return fmt.Sprintf(`static %[1]s *rech_read_bytes(rech_file_t f, long long max) {
     if (max <= 0) {
-        rech_panic("%[2]s");
+        rech_panic_arg("%[2]s");
     }
     unsigned char *buf = malloc((size_t)max);
     size_t n = 0;

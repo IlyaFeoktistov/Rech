@@ -4,7 +4,8 @@ import "github.com/IlyaFeoktistov/Rech/internal/rtmsg"
 
 // FuncThrows - встроенные исключения и паники, которые бросает встроенная
 // функция (и метод-хендл, который к ней сводится: "бд.выполнить" -
-// "выполнить"). Паника от неверного аргумента - корневая rtmsg.PanicEntity.
+// "выполнить"). Неверное значение аргумента - паника НеверныйАргумент,
+// операция в неподходящем состоянии - НеверноеСостояние.
 // Нет записи - функция ничего не бросает. Потребитель - LSP (hover
 // "выбрасывает"); сами backend'ы бросают то же через rtmsg.Error*/Panic*.
 var FuncThrows = map[string][]string{
@@ -14,22 +15,22 @@ var FuncThrows = map[string][]string{
 	"открыть":               {rtmsg.ErrorFile},
 	"открыть_для_записи":    {rtmsg.ErrorFile},
 	"открыть_для_дозаписи":  {rtmsg.ErrorFile},
-	"прочитать":             {rtmsg.ErrorFile, rtmsg.PanicEntity},
+	"прочитать":             {rtmsg.ErrorFile, rtmsg.PanicInvalidArgument},
 	"записать":              {rtmsg.ErrorFile},
 	"прочитать_файл":        {rtmsg.ErrorFile},
 	"записать_в_файл":       {rtmsg.ErrorFile},
 	"дописать_в_файл":       {rtmsg.ErrorFile},
 	"текущий_каталог":       {rtmsg.ErrorFile},
-	"прочитать_байты":       {rtmsg.ErrorFile, rtmsg.PanicEntity},
+	"прочитать_байты":       {rtmsg.ErrorFile, rtmsg.PanicInvalidArgument},
 	"записать_байты":        {rtmsg.ErrorFile},
 	"прочитать_файл_байты":  {rtmsg.ErrorFile},
 	"записать_в_файл_байты": {rtmsg.ErrorFile},
 
-	"сетевой_узел":               {rtmsg.ErrorNetwork, rtmsg.PanicEntity},
+	"сетевой_узел":               {rtmsg.ErrorNetwork, rtmsg.PanicInvalidArgument},
 	"отправить":                  {rtmsg.ErrorNetwork},
-	"получить":                   {rtmsg.ErrorNetwork, rtmsg.PanicEntity},
+	"получить":                   {rtmsg.ErrorNetwork, rtmsg.PanicInvalidArgument},
 	"принять":                    {rtmsg.ErrorNetwork},
-	"получить_от":                {rtmsg.ErrorNetwork, rtmsg.PanicEntity},
+	"получить_от":                {rtmsg.ErrorNetwork, rtmsg.PanicInvalidArgument},
 	"отправить_в":                {rtmsg.ErrorNetwork},
 	"слушать_tcp_защищённо":      {rtmsg.ErrorNetwork},
 	"запрос":                     {rtmsg.ErrorNetwork},
@@ -48,11 +49,11 @@ var FuncThrows = map[string][]string{
 	"новая_http2_сессия":         {rtmsg.ErrorNetwork},
 	"http2_принять_поток":        {rtmsg.ErrorNetwork},
 	"http2_открыть_поток":        {rtmsg.ErrorNetwork},
-	"http2_прочитать_данные":     {rtmsg.ErrorNetwork, rtmsg.PanicEntity},
+	"http2_прочитать_данные":     {rtmsg.ErrorNetwork, rtmsg.PanicInvalidArgument},
 	"http2_прочитать_всё":        {rtmsg.ErrorNetwork},
 	"http2_отправить_заголовки":  {rtmsg.ErrorNetwork},
 	"http2_отправить_данные":     {rtmsg.ErrorNetwork},
-	"http2_отправить_трейлер":    {rtmsg.ErrorNetwork, rtmsg.PanicEntity},
+	"http2_отправить_трейлер":    {rtmsg.ErrorNetwork, rtmsg.PanicInvalidArgument},
 	"http2_завершить_поток":      {rtmsg.ErrorNetwork},
 	"grpc_открыть_поток":         {rtmsg.ErrorNetwork},
 	"grpc_начать_ответ":          {rtmsg.ErrorNetwork},
@@ -63,9 +64,9 @@ var FuncThrows = map[string][]string{
 	"новая_grpcs_сессия":         {rtmsg.ErrorNetwork},
 
 	"подключиться_к_бд": {rtmsg.ErrorDB},
-	"запросить":         {rtmsg.ErrorDB, rtmsg.PanicEntity},
-	"выполнить":         {rtmsg.ErrorDB, rtmsg.PanicEntity},
-	"начать_транзакцию": {rtmsg.ErrorDB},
+	"запросить":         {rtmsg.ErrorDB, rtmsg.PanicInvalidArgument},
+	"выполнить":         {rtmsg.ErrorDB, rtmsg.PanicInvalidArgument},
+	"начать_транзакцию": {rtmsg.ErrorDB, rtmsg.PanicInvalidState},
 
 	"целое_из_hex":             {rtmsg.ErrorParse},
 	"целое_из_oct":             {rtmsg.ErrorParse},
@@ -73,16 +74,16 @@ var FuncThrows = map[string][]string{
 	"декодировать_base64url":   {rtmsg.ErrorParse},
 	"rgbцвет_из_hex":           {rtmsg.ErrorParse},
 	"разобрать_multipart":      {rtmsg.ErrorParse},
-	"декодировать_изображение": {rtmsg.ErrorParse, rtmsg.PanicEntity},
-	"закодировать_изображение": {rtmsg.PanicEntity},
+	"декодировать_изображение": {rtmsg.ErrorParse, rtmsg.PanicInvalidArgument},
+	"закодировать_изображение": {rtmsg.PanicInvalidArgument},
 
 	"зашифровать":                  {rtmsg.ErrorCrypto},
 	"расшифровать":                 {rtmsg.ErrorParse, rtmsg.ErrorCrypto},
-	"сгенерировать_приватный_ключ": {rtmsg.ErrorCrypto, rtmsg.PanicEntity},
+	"сгенерировать_приватный_ключ": {rtmsg.ErrorCrypto, rtmsg.PanicInvalidArgument},
 	"получить_публичный_ключ":      {rtmsg.ErrorParse},
 	"подписать":                    {rtmsg.ErrorParse, rtmsg.ErrorCrypto},
 	"проверить_подпись":            {rtmsg.ErrorParse},
-	"хеш":                          {rtmsg.PanicEntity},
+	"хеш":                          {rtmsg.PanicInvalidArgument},
 
 	"запустить_процесс":            {rtmsg.ErrorProcess},
 	"дождаться_процесса":           {rtmsg.ErrorProcess},
@@ -91,20 +92,20 @@ var FuncThrows = map[string][]string{
 	"отключиться_от_процесса":      {rtmsg.ErrorProcess},
 	"прочитать_память":             {rtmsg.ErrorProcess},
 	"записать_память":              {rtmsg.ErrorProcess},
-	"найти_байты":                  {rtmsg.ErrorProcess, rtmsg.PanicEntity},
+	"найти_байты":                  {rtmsg.ErrorProcess, rtmsg.PanicInvalidArgument},
 	"регистры_процесса":            {rtmsg.ErrorProcess},
 	"установить_регистры_процесса": {rtmsg.ErrorProcess},
 	"установить_точку_останова":    {rtmsg.ErrorProcess},
-	"снять_точку_останова":         {rtmsg.PanicEntity},
+	"снять_точку_останова":         {rtmsg.PanicInvalidState},
 	"возобновить_процесс":          {rtmsg.ErrorProcess},
 	"отправить_сигнал":             {rtmsg.ErrorProcess},
-	"получен_сигнал":               {rtmsg.PanicEntity},
+	"получен_сигнал":               {rtmsg.PanicInvalidArgument},
 
-	"подстрока":       {rtmsg.PanicEntity},
-	"случайное_целое": {rtmsg.PanicEntity},
-	"разбить":         {rtmsg.PanicEntity},
-	"заменить":        {rtmsg.PanicEntity},
-	"регулярное":      {rtmsg.PanicEntity},
+	"подстрока":       {rtmsg.PanicInvalidArgument},
+	"случайное_целое": {rtmsg.PanicInvalidArgument},
+	"разбить":         {rtmsg.PanicInvalidArgument},
+	"заменить":        {rtmsg.PanicInvalidArgument},
+	"регулярное":      {rtmsg.PanicInvalidArgument},
 }
 
 // CollectionMethodThrows - паники методов встроенных generic-коллекций:

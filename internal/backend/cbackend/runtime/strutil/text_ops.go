@@ -69,7 +69,7 @@ static char *rech_string_lower(const char *s) {
 static char *rech_string_replace(const char *s, const char *pattern, const char *with) {
     size_t plen = strlen(pattern);
     if (plen == 0) {
-        rech_panic("%s");
+        rech_panic_arg("%s");
     }
     size_t wlen = strlen(with), count = 0;
     for (const char *p = strstr(s, pattern); p; p = strstr(p + plen, pattern)) {

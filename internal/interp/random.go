@@ -27,7 +27,7 @@ func randomFloat() float64 {
 
 func randomInt(mn, mx int64) int64 {
 	if mx < mn {
-		panicRuntime("%s", rtmsg.RandomIntInvalidRange)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.RandomIntInvalidRange)
 	}
 	rangeSize := uint64(mx-mn) + 1
 	return mn + int64(randomUint64()%rangeSize)

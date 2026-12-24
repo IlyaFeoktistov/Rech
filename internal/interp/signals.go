@@ -112,7 +112,7 @@ func ensureSignalHandlers() {
 // принципом, что и "запрошена_остановка".
 func signalReceived(ordinal int64) bool {
 	if ordinal == sigOrdSIGKILL || ordinal == sigOrdSIGSTOP {
-		panicRuntime("%s", rtmsg.SignalUncatchable)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SignalUncatchable)
 	}
 	if ordinal < 0 || ordinal >= signalOrdinalCount {
 		return false

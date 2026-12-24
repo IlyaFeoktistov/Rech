@@ -81,7 +81,7 @@ func hashByAlgorithm(algorithm int, data string) string {
 	case 4:
 		return sha3256Hex(data)
 	default:
-		panicRuntime("%s", rtmsg.UnknownHashAlgorithm)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.UnknownHashAlgorithm)
 		return ""
 	}
 }

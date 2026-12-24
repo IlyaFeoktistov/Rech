@@ -211,7 +211,7 @@ func procBreakpointSet(pid int64, addr int64) {
 func procBreakpointRemove(pid int64, addr int64) {
 	v, loaded := bpTable.LoadAndDelete(bpKey{pid, addr})
 	if !loaded {
-		panicRuntime("%s", rtmsg.ProcBreakpointRemoveFailed)
+		panicRuntimeAs(rtmsg.PanicInvalidState, "%s", rtmsg.ProcBreakpointRemoveFailed)
 	}
 	orig := v.(byte)
 	h, err := windows.OpenProcess(windows.PROCESS_VM_WRITE|windows.PROCESS_VM_OPERATION, false, uint32(pid))

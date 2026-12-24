@@ -648,7 +648,7 @@ static char *rech_hash_hex(int algorithm, const char *s) {
     case 4:
         return rech_sha3_256_hex(s);
     default:
-        rech_panic("%[2]s");
+        rech_panic_arg("%[2]s");
         return NULL;
     }
 }

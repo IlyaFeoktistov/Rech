@@ -19,7 +19,7 @@ import (
 func DatagramHelpers(datagramC, dataField, addrField, portField string) string {
 	return fmt.Sprintf(`static %[1]s rech_recv_from(rech_socket_t s, long long max) {
     if (max <= 0) {
-        rech_panic("%[6]s");
+        rech_panic_arg("%[6]s");
     }
     char *buf = malloc((size_t)max + 1);
     struct sockaddr_in from;

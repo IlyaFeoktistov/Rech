@@ -19,7 +19,7 @@ func DispatchHelpers(mangledType, unknownFormatMsg, mangledByteList string) stri
     case 1:
         return rech_jpeg_decode_file(path);
     default: {
-        rech_panic("%[2]s");
+        rech_panic_arg("%[2]s");
         %[1]s out;
         memset(&out, 0, sizeof(out));
         return out;
@@ -36,7 +36,7 @@ static void rech_encode_image_file(const char *path, long long width, long long 
         rech_jpeg_encode_file(path, width, height, pixels, quality);
         return;
     default:
-        rech_panic("%[2]s");
+        rech_panic_arg("%[2]s");
     }
 }
 `, mangledType, unknownFormatMsg, mangledByteList)

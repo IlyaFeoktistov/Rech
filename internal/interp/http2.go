@@ -132,7 +132,7 @@ func resolveStream(v Value) (*http2Session, *http2StreamState) {
 // бывал TLS-обёрнутым).
 func (in *Interp) http2AcceptSession(listenerVal Value) Value {
 	if listenerVal.Listener == nil {
-		panicRuntime("%s", rtmsg.SocketWrongKind)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 	}
 	conn, err := listenerVal.Listener.Accept()
 	if err != nil {
@@ -294,7 +294,7 @@ func (in *Interp) http2HeaderOf(v Value, name string) Value {
 // одного байта или EOF, обычное поведение io.Reader).
 func (in *Interp) http2ReadData(v Value, max int64) Value {
 	if max <= 0 {
-		panicRuntime("%s", rtmsg.HTTP2RecvInvalidMax)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.HTTP2RecvInvalidMax)
 	}
 	_, st := resolveStream(v)
 	var reader io.Reader
@@ -369,7 +369,7 @@ func (in *Interp) http2SendData(v Value, dataVal Value) {
 // "Trailer:" (в отличие от классического механизма net/http).
 func (in *Interp) http2SendTrailer(v Value, name, value string) {
 	if !isHTTPToken(name) {
-		panicRuntime("%s", rtmsg.HTTP2InvalidTrailerName)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.HTTP2InvalidTrailerName)
 	}
 	_, st := resolveStream(v)
 	st.w.Header().Set(http.TrailerPrefix+name, value)

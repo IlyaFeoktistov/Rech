@@ -51,7 +51,7 @@ func websocketValue(c *wsConn, client bool) Value {
 func wsConnOf(v Value) *wsConn {
 	c, ok := v.Obj.getField("сокет").Conn.(*wsConn)
 	if !ok {
-		panicRuntime("%s", rtmsg.SocketWrongKind)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 	}
 	return c
 }
@@ -153,7 +153,7 @@ func wsHeader(headers, name string) string {
 // запрос Upgrade, прочитанный "принять_http".
 func websocketAccept(sock, req Value) Value {
 	if sock.Conn == nil {
-		panicRuntime("%s", rtmsg.SocketWrongKind)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 	}
 	headers := req.Obj.getField("заголовки").S
 	key := wsHeader(headers, "Sec-WebSocket-Key")

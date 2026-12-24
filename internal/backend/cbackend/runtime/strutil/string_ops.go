@@ -48,12 +48,12 @@ static long long rech_string_length(const char *s) {
 
 static char *rech_substring(const char *s, long long start, long long length) {
     if (start < 0 || length < 0) {
-        rech_panic("%[1]s");
+        rech_panic_arg("%[1]s");
     }
     const char *begin = rech_utf8_byte_offset(s, start);
     const char *end = begin ? rech_utf8_byte_offset(s, start + length) : NULL;
     if (!begin || !end) {
-        rech_panic("%[1]s");
+        rech_panic_arg("%[1]s");
     }
     size_t len = (size_t)(end - begin);
     char *out = malloc(len + 1);

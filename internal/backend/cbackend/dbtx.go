@@ -250,7 +250,7 @@ static void %[1]s(rech_db_t *db, %[2]s callback) {
 
 static void %[8]s(%[3]s *this_, %[2]s callback) {
     if (!rech_tx_alive(this_)) {
-        rech_panic("%[9]s");
+        rech_panic_state("%[9]s");
     }
     %[3]s *tx = GC_MALLOC(sizeof(%[3]s));
     tx->conn_db = this_->conn_db;

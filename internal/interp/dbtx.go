@@ -95,7 +95,7 @@ func (in *Interp) dbBeginTransaction(db *sql.DB, callback Value, dbg *dbgThread)
 // dbBeginTransaction.
 func (in *Interp) dbBeginNestedTransaction(parent *dbTxState, callback Value, dbg *dbgThread) (Value, error) {
 	if !parent.alive() {
-		panicRuntime("%s", rtmsg.DBTxResolved)
+		panicRuntimeAs(rtmsg.PanicInvalidState, "%s", rtmsg.DBTxResolved)
 	}
 	depth := parent.depth + 1
 	state := &dbTxState{tx: parent.tx, db: parent.db, parent: parent, depth: depth, savepoint: fmt.Sprintf("rech_sp_%d", depth)}
@@ -137,6 +137,7 @@ func (in *Interp) dbRunTransaction(state *dbTxState, callback Value, dbg *dbgThr
 // больше нечего (та же причина, что у cbackend - Транзакция.mini,
 // rech_db_checkout мгновенно отдаёт единственный уже занятый слот).
 func (in *Interp) dbTxQuery(state *dbTxState, sqlText string, params []Value) Value {
+	dbCheckParamCount(sqlText, params)
 	args := make([]any, len(params))
 	for i, p := range params {
 		args[i] = dbParamValue(p.Boxed)
@@ -180,6 +181,7 @@ func (in *Interp) dbTxQuery(state *dbTxState, sqlText string, params []Value) Va
 }
 
 func (in *Interp) dbTxExec(state *dbTxState, sqlText string, params []Value) Value {
+	dbCheckParamCount(sqlText, params)
 	args := make([]any, len(params))
 	for i, p := range params {
 		args[i] = dbParamValue(p.Boxed)

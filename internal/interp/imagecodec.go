@@ -74,7 +74,7 @@ func decodeImageFile(path string, format int64) Value {
 			throwRuntimeError(rtmsg.ErrorParse, "%s: %s", rtmsg.JPEGDecodeFailed, err)
 		}
 	default:
-		panicRuntime("%s", rtmsg.ImageCodecUnknownFormat)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.ImageCodecUnknownFormat)
 	}
 
 	width, height, data := imageToRGBABytes(img)
@@ -114,6 +114,6 @@ func encodeImageFile(path string, width, height int64, pixelsRGBA []byte, format
 			throwRuntimeError(rtmsg.ErrorFile, "%s: %s", rtmsg.JPEGEncodeFailed, err)
 		}
 	default:
-		panicRuntime("%s", rtmsg.ImageCodecUnknownFormat)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.ImageCodecUnknownFormat)
 	}
 }

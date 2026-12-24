@@ -26,7 +26,7 @@ const ResultType = "Список<Строка>"
 func Helper(mangledType, addMethod, emptySeparatorMsg string) string {
 	return fmt.Sprintf(`static %[1]s *rech_split_string(const char *s, const char *sep) {
     if (!sep[0]) {
-        rech_panic("%[3]s");
+        rech_panic_arg("%[3]s");
     }
     %[1]s *out = GC_MALLOC(sizeof(%[1]s));
     size_t sep_len = strlen(sep);

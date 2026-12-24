@@ -53,7 +53,7 @@ static char *rech_generate_private_key_pem(int algorithm) {
             rech_error_as(RECH_ERR_CRYPTO, "%[1]s");
         }
     } else {
-        rech_panic("%[2]s");
+        rech_panic_arg("%[2]s");
     }
     EVP_PKEY_CTX_free(pctx);
 

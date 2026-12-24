@@ -18,7 +18,7 @@ func stringLength(s string) int64 {
 func substring(s string, start, length int64) string {
 	r := []rune(s)
 	if start < 0 || length < 0 || start+length > int64(len(r)) {
-		panicRuntime("%s", rtmsg.SubstringInvalidRange)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SubstringInvalidRange)
 	}
 	return string(r[start : start+length])
 }
