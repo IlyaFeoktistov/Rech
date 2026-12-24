@@ -159,7 +159,7 @@ func (d *doc) callSignatureAt(openIdx, line int) (SignatureHelp, bool) {
 			return SignatureHelp{}, false
 		}
 		entName := d.disp(ent.Name)
-		name := entityCtorKeyword(entName) + " " + entName
+		name := d.entityCtorKeyword(entName) + " " + d.disp(entName)
 		labels := appendParamDefaults(d.paramLabels(params), d.ctorParamDefaults(ent))
 		return SignatureHelp{Label: d.functionSignatureFromLabels(name, labels, false, ir.Type{}), ParamLabels: labels}, true
 	}

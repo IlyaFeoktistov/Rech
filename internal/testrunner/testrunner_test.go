@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IlyaFeoktistov/Rech/internal/diagnostics"
 	"github.com/IlyaFeoktistov/Rech/internal/testprogs"
 )
 
@@ -149,5 +150,27 @@ func TestRunProjectsMatchExpectedOutput(t *testing.T) {
 				t.Fatalf("получено:\n%s\nожидалось:\n%s", got, p.Want)
 			}
 		})
+	}
+}
+
+// Подсказка "новая Сущность(...)" у сущности из другого файла склоняется по
+// имени из исходника, не по имени после линковки ("Модели_...").
+func TestHintDeclinesSourceNameOfImportedEntity(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "модели.rech"), []byte("публичная сущность ОшибкаДоступа наследует Исключение\n{\n}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	main := filepath.Join(dir, "главный.rech")
+	src := "использовать ОшибкаДоступа из \"модели\"\n\nфункция главная()\n{\n\tОшибкаДоступа о = новая ОшибкаДоступа(\"x\")\n}\n"
+	if err := os.WriteFile(main, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := RunFile(main)
+	if r.Err == nil {
+		t.Fatal("ожидалась ошибка: у сущности нет явного конструктора")
+	}
+	text := diagnostics.AsDiagnostic(r.Err).Hint
+	if !strings.Contains(text, "новая ОшибкаДоступа(") {
+		t.Fatalf("подсказка: %q", text)
 	}
 }

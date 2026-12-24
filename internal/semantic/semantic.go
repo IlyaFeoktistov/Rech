@@ -86,6 +86,7 @@ func analyzeOnce(prog *ast.Program, inf *genericInference, noFlowChecks bool) (*
 		genericConstraints:    constraints,
 		inference:             inf,
 		callablesSeen:         map[string]bool{},
+		displayNames:          prog.DisplayNames,
 	}
 
 	// Интерфейсы - до сущностей: поле/параметр сущности может

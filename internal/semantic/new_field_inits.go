@@ -44,13 +44,13 @@ func analyzeNewExprFieldInits(sc *ctx, e *ast.NewExpr, sig entitySig) (ir.Expr, 
 }
 
 // fieldInitHint - пример "новая Сущность(поле: ..., ...)" по первым полям.
-func fieldInitHint(entity string, sig entitySig) string {
+func (a *Analyzer) fieldInitHint(entity string, sig entitySig) string {
 	n := min(len(sig.FieldNames), 2)
 	parts := make([]string, n)
 	for i := range n {
 		parts[i] = sig.FieldNames[i] + ": ..."
 	}
-	return fmt.Sprintf("%s %s(%s)", newWordFor(entity), entity, strings.Join(parts, ", "))
+	return fmt.Sprintf("%s %s(%s)", a.newWordFor(entity), entity, strings.Join(parts, ", "))
 }
 
 // fieldInitValues - значения из FieldInits по порядку.
