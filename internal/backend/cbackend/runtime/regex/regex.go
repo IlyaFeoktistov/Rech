@@ -111,7 +111,7 @@ static %[1]s *rech_regex_find_all(const char *s, const char *pattern) {
         regerror(rc, &re, errbuf, sizeof(errbuf));
         char msg[512];
         snprintf(msg, sizeof(msg), "%[7]s", pattern, errbuf);
-        rech_panic(msg);
+        rech_panic_arg(msg);
     }
     %[1]s *result = GC_MALLOC(sizeof(%[1]s));
     size_t nmatch = re.re_nsub + 1;

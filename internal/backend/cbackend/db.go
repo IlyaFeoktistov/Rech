@@ -611,7 +611,7 @@ func dbSubstituteCode(paramsListC string) string {
             continue;
         }
         if (pi >= params->len) {
-            rech_panic("%[2]s");
+            rech_panic_arg("%[2]s");
         }
         rech_any_t v = params->data[pi++];
         if (v.type == &%[3]s) {
@@ -643,7 +643,7 @@ func dbSubstituteCode(paramsListC string) string {
             char buf[48];
             rech_db_sb_puts(&sb, rech_dec_to_text(buf, v.v.d));
         } else {
-            rech_panic("%[9]s");
+            rech_panic_arg("%[9]s");
         }
     }
     rech_db_sb_ensure(&sb, 0);

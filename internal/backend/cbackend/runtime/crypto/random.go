@@ -33,7 +33,7 @@ var RandomHelpers = fmt.Sprintf(`static double rech_random(void) {
 
 static long long rech_random_int(long long mn, long long mx) {
     if (mx < mn) {
-        rech_panic("%[1]s");
+        rech_panic_arg("%[1]s");
     }
     unsigned long long range = (unsigned long long)(mx - mn) + 1ULL;
 #ifdef _WIN32

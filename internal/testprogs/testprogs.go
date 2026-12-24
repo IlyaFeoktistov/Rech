@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-//go:embed *.rech *.out проекты websocket
+//go:embed *.rech *.out проекты websocket бд
 var files embed.FS
 
 // projectsDir - каталог многофайловых программ, projectEntry - главный файл.
@@ -97,3 +97,13 @@ func All() ([]Program, error) {
 	}
 	return out, nil
 }
+
+// DBParamsProgram - "бд/параметры.rech": паники НеверныйАргумент у
+// запросить/выполнить и ОшибкаБД; нужна SQLite (-lsqlite3 у C).
+func DBParamsProgram() (string, error) {
+	src, err := files.ReadFile("бд/параметры.rech")
+	return string(src), err
+}
+
+// DBParamsWant - вывод DBParamsProgram.
+const DBParamsWant = "мало параметров: недостаточно параметров БД для количества \"?\" в запросе\nнедопустимый тип: НеверныйАргумент\nошибка СУБД: ОшибкаБД"

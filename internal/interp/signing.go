@@ -44,7 +44,7 @@ func generatePrivateKeyPEM(algorithm int) string {
 			der, err = x509.MarshalPKCS8PrivateKey(priv)
 		}
 	default:
-		panicRuntime("%s", rtmsg.UnknownSignatureAlgorithm)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.UnknownSignatureAlgorithm)
 	}
 	if err != nil {
 		throwRuntimeError(rtmsg.ErrorCrypto, "%s", rtmsg.SigningKeyGenFailed)

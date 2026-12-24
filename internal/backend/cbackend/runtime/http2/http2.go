@@ -772,7 +772,7 @@ static %[9]s rech_http2_header(%[13]s potok, const char *name) {
 
 static %[11]s *rech_http2_read_data(%[13]s potok, long long max) {
     if (max <= 0) {
-        rech_panic("%[12]s");
+        rech_panic_arg("%[12]s");
     }
     rech_http2_session_t *sess = potok.%[5]s;
     rech_http2_stream_t *st = rech_http2_stream_of(potok);
@@ -846,7 +846,7 @@ static void rech_http2_send_data(%[13]s potok, %[11]s *data) {
 
 static void rech_http2_send_trailer(%[13]s potok, const char *name, const char *value) {
     if (!rech_http2_is_token(name)) {
-        rech_panic("%[14]s");
+        rech_panic_arg("%[14]s");
     }
     rech_http2_stream_t *st = rech_http2_stream_of(potok);
     rech_http2_trailer_append(st, name, value);

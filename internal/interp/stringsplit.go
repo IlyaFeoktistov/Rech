@@ -20,7 +20,7 @@ const splitResultType = "Список<Строка>"
 // separator сделал бы Go.
 func stringSplit(s, sep string) Value {
 	if sep == "" {
-		panicRuntime("%s", rtmsg.SplitEmptySeparator)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SplitEmptySeparator)
 	}
 	parts := strings.Split(s, sep)
 	elems := make([]Value, len(parts))
@@ -34,7 +34,7 @@ func stringSplit(s, sep string) Value {
 // pattern - паника, как в cbackend (rech_string_replace).
 func stringReplace(s, pattern, with string) string {
 	if pattern == "" {
-		panicRuntime("%s", rtmsg.ReplaceEmptyPattern)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.ReplaceEmptyPattern)
 	}
 	return strings.ReplaceAll(s, pattern, with)
 }

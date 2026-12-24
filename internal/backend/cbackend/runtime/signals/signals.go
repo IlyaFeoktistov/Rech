@@ -96,7 +96,7 @@ static void rech_sig_handler(int sig) {
 
 static bool rech_got_signal(long long ordinal) {
     if (ordinal == 4 || ordinal == 12) {
-        rech_panic("` + uncatchableMsg + `");
+        rech_panic_arg("` + uncatchableMsg + `");
     }
     if (ordinal < 0 || ordinal >= 31) {
         return false;

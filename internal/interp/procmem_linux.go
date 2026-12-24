@@ -156,7 +156,7 @@ func procWrite(pid int64, addr int64, data []byte) {
 // (сбой process_vm_readv) - пропускается молча, не паника.
 func procFind(pid int64, pattern []byte) []int64 {
 	if len(pattern) == 0 {
-		panicRuntime("%s", rtmsg.ProcMemPatternEmpty)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.ProcMemPatternEmpty)
 	}
 	f, err := os.Open(fmt.Sprintf("/proc/%d/maps", pid))
 	if err != nil {

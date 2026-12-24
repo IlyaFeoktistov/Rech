@@ -157,7 +157,7 @@ func procWrite(pid int64, addr int64, data []byte) {
 // там). Недоступный для чтения регион - пропускается молча, не паника.
 func procFind(pid int64, pattern []byte) []int64 {
 	if len(pattern) == 0 {
-		panicRuntime("%s", rtmsg.ProcMemPatternEmpty)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.ProcMemPatternEmpty)
 	}
 	h, err := windows.OpenProcess(windows.PROCESS_VM_READ|windows.PROCESS_QUERY_INFORMATION, false, uint32(pid))
 	if err != nil {

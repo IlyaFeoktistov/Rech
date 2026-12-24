@@ -30,7 +30,7 @@ const (
 func regexFindAll(s, pattern string) Value {
 	re, err := regexp.Compile(regexTranslatePattern(pattern))
 	if err != nil {
-		panicRuntime("%s", rtmsg.RegexInvalidPatternFormat(pattern, err.Error()))
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.RegexInvalidPatternFormat(pattern, err.Error()))
 	}
 	matches := re.FindAllStringSubmatchIndex(s, -1)
 	elems := make([]Value, len(matches))

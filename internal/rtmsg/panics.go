@@ -11,6 +11,12 @@ const (
 	PanicKeyNotFound     = "КлючНеНайден"
 	PanicBadCast         = "НеверноеПриведение"
 	PanicAssertion       = "НарушениеУтверждения"
+	// PanicInvalidArgument - встроенная функция получила недопустимое
+	// значение аргумента (пустой разделитель, неизвестный алгоритм, ...).
+	PanicInvalidArgument = "НеверныйАргумент"
+	// PanicInvalidState - операция не применима в текущем состоянии объекта
+	// (транзакция уже завершена, точка останова не поставлена, ...).
+	PanicInvalidState = "НеверноеСостояние"
 )
 
 // PanicKinds - все встроенные типы паник; индекс - код вида в C-рантайме
@@ -23,6 +29,8 @@ var PanicKinds = []string{
 	PanicKeyNotFound,
 	PanicBadCast,
 	PanicAssertion,
+	PanicInvalidArgument,
+	PanicInvalidState,
 }
 
 // PanicKind - код вида паники name в PanicKinds (0, если name не встроенный).

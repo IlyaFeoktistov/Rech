@@ -44,7 +44,7 @@ func setSocketTimeout(sock Value, ms int64) {
 	case sock.Conn != nil:
 		key = sock.Conn
 	default:
-		panicRuntime("%s", rtmsg.SocketWrongKind)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		return
 	}
 	socketTimeoutsMu.Lock()
@@ -76,7 +76,7 @@ func applyDeadline(key any, target deadlineSetter) {
 // первое превращается в Ничто, второе по-прежнему паникует.
 func (in *Interp) acceptWithTimeout(sock Value) Value {
 	if sock.Listener == nil {
-		panicRuntime("%s", rtmsg.SocketWrongKind)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 	}
 	deadlineTarget := sock.Listener
 	if sock.RawListener != nil {

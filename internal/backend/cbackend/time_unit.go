@@ -20,7 +20,7 @@ func timeUnitCode() string {
 	return fmt.Sprintf(`static long long rech_time_now_in(long long unit) {
     static const long long per_second[] = {%[1]s};
     if (unit < 0 || unit >= (long long)(sizeof(per_second) / sizeof(per_second[0]))) {
-        rech_panic("%[2]s");
+        rech_panic_arg("%[2]s");
     }
     long long sec, nsec;
 #ifdef _WIN32

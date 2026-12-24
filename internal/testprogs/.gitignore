@@ -9,3 +9,5 @@
 !проекты/*/*.rech
 !websocket/
 !websocket/*.rech
+!бд/
+!бд/*.rech

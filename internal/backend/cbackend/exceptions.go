@@ -299,9 +299,13 @@ func errorKindDefines() string {
 }
 
 // panicPrototypes - объявления rech_panic/rech_panic_as до первого
-// хелпера, который их вызывает (определения - panicRuntimeCode, позже).
+// хелпера, который их вызывает (определения - panicRuntimeCode, позже);
+// rech_panic_arg/rech_panic_state - паники НеверныйАргумент/
+// НеверноеСостояние.
 // rech_error_as и коды видов RECH_ERR_* - там же (errorRuntimeCode).
 var panicPrototypes = "static void rech_panic_as(int kind, const char *msg);\nstatic void rech_panic(const char *msg);\n" +
+	fmt.Sprintf("#define rech_panic_arg(msg) rech_panic_as(%d, msg)\n#define rech_panic_state(msg) rech_panic_as(%d, msg)\n",
+		rtmsg.PanicKind(rtmsg.PanicInvalidArgument), rtmsg.PanicKind(rtmsg.PanicInvalidState)) +
 	errorKindDefines() + "static void rech_error_as(int kind, const char *msg);\n"
 
 // panicCallC - C-вызов, бросающий встроенную панику kind (rtmsg.Panic*) с

@@ -270,7 +270,7 @@ static void rech_proc_remove_breakpoint(%[2]s p, long long addr) {
     long long pid = p.%[3]s;
     unsigned char orig;
     if (!rech_bp_find(pid, addr, &orig, 1)) {
-        rech_panic("%[11]s");
+        rech_panic_state("%[11]s");
     }
 #if defined(__linux__)
     rech_ptrace_poke_byte((pid_t)pid, addr, orig);

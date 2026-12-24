@@ -160,7 +160,7 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 	case "прочитать":
 		max := args[1].I
 		if max <= 0 {
-			panicRuntime("%s", rtmsg.ReadInvalidMax)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.ReadInvalidMax)
 		}
 		text, err := in.readTextChunk(args[0].File, args[0].File, int(max), true)
 		if err != nil {
@@ -194,7 +194,7 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 	case "прочитать_байты":
 		max := args[1].I
 		if max <= 0 {
-			panicRuntime("%s", rtmsg.ReadBytesInvalidMax)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.ReadBytesInvalidMax)
 		}
 		buf := make([]byte, max)
 		n := copy(buf, in.pending.take(args[0].File))
@@ -313,7 +313,7 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 		return Value{}, true
 	case "отправить":
 		if args[0].Conn == nil {
-			panicRuntime("%s", rtmsg.SocketWrongKind)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		}
 		if _, err := io.WriteString(args[0].Conn, args[1].S); err != nil {
 			throwRuntimeError(rtmsg.ErrorNetwork, "%s", rtmsg.SocketSendFailed)
@@ -321,11 +321,11 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 		return Value{}, true
 	case "получить":
 		if args[0].Conn == nil {
-			panicRuntime("%s", rtmsg.SocketWrongKind)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		}
 		max := args[1].I
 		if max <= 0 {
-			panicRuntime("%s", rtmsg.SocketRecvInvalidMax)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketRecvInvalidMax)
 		}
 		applyDeadline(args[0].Conn, args[0].Conn)
 		text, err := in.readTextChunk(args[0].Conn, args[0].Conn, int(max), false)
@@ -337,12 +337,12 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 		return in.httpRequest(args[0]), true
 	case "принять_http":
 		if args[0].Conn == nil {
-			panicRuntime("%s", rtmsg.SocketWrongKind)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		}
 		return in.acceptHTTPRequest(args[0].Conn), true
 	case "отправить_http_ответ":
 		if args[0].Conn == nil {
-			panicRuntime("%s", rtmsg.SocketWrongKind)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		}
 		in.sendHTTPResponse(args[0].Conn, args[1])
 		return Value{}, true
@@ -354,12 +354,12 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 		return bytesValue([]byte(args[0].S)), true
 	case "принять_http_байты":
 		if args[0].Conn == nil {
-			panicRuntime("%s", rtmsg.SocketWrongKind)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		}
 		return in.acceptHTTPRequestBytes(args[0].Conn), true
 	case "отправить_http_ответ_байты":
 		if args[0].Conn == nil {
-			panicRuntime("%s", rtmsg.SocketWrongKind)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		}
 		in.sendHTTPResponseBytes(args[0].Conn, args[1])
 		return Value{}, true
@@ -519,7 +519,7 @@ func (in *Interp) evalBuiltinCall(name string, args []Value) (Value, bool) {
 		case args[0].PacketConn != nil:
 			args[0].PacketConn.Close()
 		default:
-			panicRuntime("%s", rtmsg.SocketWrongKind)
+			panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.SocketWrongKind)
 		}
 		return Value{}, true
 	case "http2_принять_сессию":

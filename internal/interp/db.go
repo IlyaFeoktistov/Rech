@@ -169,6 +169,7 @@ func (in *Interp) dbCheckoutContext() (context.Context, context.CancelFunc) {
 // dbQuery - "запросить(БД, Строка, Список<Значение>): Список<Словарь<Строка,
 // Значение>>".
 func (in *Interp) dbQuery(db *sql.DB, sqlText string, params []Value) Value {
+	dbCheckParamCount(sqlText, params)
 	args := make([]any, len(params))
 	for i, p := range params {
 		args[i] = dbParamValue(p.Boxed)
@@ -219,6 +220,7 @@ func (in *Interp) dbQuery(db *sql.DB, sqlText string, params []Value) Value {
 // dbExec - "выполнить(БД, Строка, Список<Значение>): Целое" - число
 // затронутых строк.
 func (in *Interp) dbExec(db *sql.DB, sqlText string, params []Value) Value {
+	dbCheckParamCount(sqlText, params)
 	args := make([]any, len(params))
 	for i, p := range params {
 		args[i] = dbParamValue(p.Boxed)
@@ -260,6 +262,14 @@ func dbPoolState(db *sql.DB) Value {
 	}}}
 }
 
+// dbCheckParamCount - "?" в sqlText больше, чем параметров: паника
+// НеверныйАргумент (тот же подсчёт, что у cbackend - каждый "?" по тексту).
+func dbCheckParamCount(sqlText string, params []Value) {
+	if strings.Count(sqlText, "?") > len(params) {
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.DBTooFewParams)
+	}
+}
+
 // dbParamValue распаковывает боксированный параметр ("Значение", см.
 // internal/semantic/db.go) в Go-значение, которое database/sql передаст
 // драйверу как есть - только Целое/Действительное/Дробное/Строка/
@@ -278,7 +288,7 @@ func dbParamValue(v *Value) any {
 		// Записью числа: драйвер передаёт её без потери точности.
 		return v.Dec.String()
 	default:
-		panicRuntime("%s", rtmsg.DBInvalidParamType)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.DBInvalidParamType)
 		return nil
 	}
 }

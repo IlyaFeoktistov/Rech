@@ -1425,7 +1425,7 @@ static rech_file_t rech_open_append(const char *path) {
 // дочитывается целиком.
 static char *rech_read(rech_file_t f, long long max) {
     if (max <= 0) {
-        rech_panic("%[1]s");
+        rech_panic_arg("%[1]s");
     }
     unsigned char *buf = malloc((size_t)max + 4);
     size_t n = 0;
@@ -1741,7 +1741,7 @@ static rech_socket_t rech_network_node(long long mode, const char *host, long lo
     if (mode == 1) {
         return listening ? rech_listen_udp(port) : rech_connect_udp(host, port);
     }
-    rech_panic("%[11]s");
+    rech_panic_arg("%[11]s");
     return RECH_INVALID_SOCKET;
 }
 `, rtmsg.SocketCreateFailed, rtmsg.SocketBindFailed, rtmsg.SocketListenFailed, rtmsg.SocketAcceptFailed,
@@ -1925,7 +1925,7 @@ var recvTextCode = fmt.Sprintf(`// rech_recv - "получить(сокет, м�
 // rech_read (файл), только ключ - сам сокет.
 static char *rech_recv(rech_socket_t s, long long max) {
     if (max <= 0) {
-        rech_panic("%[1]s");
+        rech_panic_arg("%[1]s");
     }
     void *key = (void *)(intptr_t)s;
     unsigned char *buf = malloc((size_t)max + 4);

@@ -90,7 +90,7 @@ func procBreakpointSet(pid int64, addr int64) {
 func procBreakpointRemove(pid int64, addr int64) {
 	v, loaded := bpTable.LoadAndDelete(bpKey{pid, addr})
 	if !loaded {
-		panicRuntime("%s", rtmsg.ProcBreakpointRemoveFailed)
+		panicRuntimeAs(rtmsg.PanicInvalidState, "%s", rtmsg.ProcBreakpointRemoveFailed)
 	}
 	orig := v.(byte)
 	_, _ = runOnPtraceSession(pid, func() error {

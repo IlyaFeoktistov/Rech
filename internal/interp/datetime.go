@@ -264,7 +264,7 @@ func humanDateValue(d Value) Value {
 // cbackend, rech_time_now_in).
 func nowIn(unit int64) int64 {
 	if unit < 0 || unit >= int64(len(builtins.TimeUnitPerSecond)) {
-		panicRuntime("%s", rtmsg.TimeUnitInvalid)
+		panicRuntimeAs(rtmsg.PanicInvalidArgument, "%s", rtmsg.TimeUnitInvalid)
 	}
 	now := time.Now()
 	per := builtins.TimeUnitPerSecond[unit]

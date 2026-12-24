@@ -270,7 +270,7 @@ static void rech_proc_write(%[1]s p, long long addr, %[5]s *b) {
 func FindHelper(intListC, procType, byteListC, patternEmptyMsg, pidField, addMethod string) string {
 	return fmt.Sprintf(`static %[1]s *rech_proc_find(%[2]s p, %[3]s *needle) {
     if (needle->len <= 0) {
-        rech_panic("%[4]s");
+        rech_panic_arg("%[4]s");
     }
     %[1]s *out = GC_MALLOC(sizeof(%[1]s));
 #if defined(__linux__)

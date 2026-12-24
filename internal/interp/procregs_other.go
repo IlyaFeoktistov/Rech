@@ -17,7 +17,9 @@ func procRegsSet(_ int64, _ map[string]int64) {
 func procBreakpointSet(_ int64, _ int64) {
 	throwRuntimeError(rtmsg.ErrorProcess, "%s", rtmsg.ProcBreakpointSetFailed)
 }
-func procBreakpointRemove(_ int64, _ int64) { panicRuntime("%s", rtmsg.ProcBreakpointRemoveFailed) }
+func procBreakpointRemove(_ int64, _ int64) {
+	panicRuntimeAs(rtmsg.PanicInvalidState, "%s", rtmsg.ProcBreakpointRemoveFailed)
+}
 func procResume(_ int64) int64 {
 	throwRuntimeError(rtmsg.ErrorProcess, "%s", rtmsg.ProcResumeFailed)
 	return -1
