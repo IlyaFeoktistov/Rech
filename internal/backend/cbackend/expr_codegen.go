@@ -684,10 +684,6 @@ func (u intDivModUsage) wants(isMod bool, bits int) bool {
 	return false
 }
 
-func (u intDivModUsage) any() bool {
-	return u.div8 || u.div16 || u.div32 || u.div64 || u.mod8 || u.mod16 || u.mod32 || u.mod64
-}
-
 // intDivModFuncName - единая точка сборки имени rech_int_div<N>/
 // rech_int_mod<N>/rech_uint_div<N>/rech_uint_mod<N>, чтобы вызывающий код
 // (generateIRArithmetic) и генератор текста хелпера (builtins_shared.go,
