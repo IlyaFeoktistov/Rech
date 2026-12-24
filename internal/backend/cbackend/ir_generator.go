@@ -597,10 +597,27 @@ func GenerateLibFromIR(prog *ir.Program, libRoot string) (cSource, header string
 // программы, не только помеченные "экспортировать" (internal/toolchain.CC
 // добавляет "-fvisibility=hidden" при сборке библиотеки на Linux/macOS
 // именно ради этого атрибута - см. package doc там).
+// cParts - куски C-файла, построенные generateSource до сборки: типы,
+// коллекции, обёртки "?Тип", прототипы и тела функций. Порядок их вывода -
+// assembleSource.
+type cParts struct {
+	typedefs, typedefsAfterCallables, earlyArrays, vtables, ctors       strings.Builder
+	genericsCode, genericsCodeAfterCallables, genericsCodeAfterEntities strings.Builder
+	indexSafeGetCode, toListCode                                        strings.Builder
+	nullablesCode, nullablesAfterTypedefs, nullablesAfterCallables      strings.Builder
+	callableTypedefs, callableTypedefsAfterEntities                     strings.Builder
+	showFuncs, showProtos, structEqFuncs, structEqProtos, protos, body  strings.Builder
+	staticDecl, staticInit, globalDecl, globalInit                      string
+	generics                                                            map[string]bool
+	usesStateFlags                                                      bool
+}
+
 func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	if err := checkManglingCollisions(prog); err != nil {
 		return "", err
 	}
+	p := &cParts{}
+	var err error
 
 	entities := map[string]*ir.Entity{}
 	nullableInner := map[string]ir.Type{}
@@ -634,14 +651,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	exportedMethods := buildExportedMethods(prog)
 	exportedCtors := buildExportedCtors(prog)
 	usesGC := false
-	usesStateFlags := false
+	p.usesStateFlags = false
 	for _, ent := range prog.Entities {
 		entities[ent.Name] = ent
 		if !ent.IsStruct {
 			usesGC = true
 		}
 		if ent.HasStateFlags {
-			usesStateFlags = true
+			p.usesStateFlags = true
 		}
 		if ent.Name == http2.StreamTypeC {
 			// "HTTP2Поток" сам - структура (IsStruct, не попадает под
@@ -685,15 +702,15 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	}
 	participants, slots := computeDispatch(prog)
 	excTypeIDs, excTypeNames, excIsaTable := buildIsaTable(prog, participants)
-	generics := make(map[string]bool, len(prog.Generics))
+	p.generics = make(map[string]bool, len(prog.Generics))
 	for _, g := range prog.Generics {
-		generics[g.Name] = true
+		p.generics[g.Name] = true
 	}
 	ctx := &irGenCtx{
 		prog:                  prog,
 		release:               prog.Release,
 		entities:              entities,
-		generics:              generics,
+		generics:              p.generics,
 		nullableInner:         nullableInner,
 		pointerInner:          pointerInner,
 		arrays:                arrays,
@@ -707,7 +724,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		externCNames:          externCNames,
 		externHeaders:         prog.ExternHeaders,
 		usesGC:                usesGC,
-		usesStateFlags:        usesStateFlags,
+		usesStateFlags:        p.usesStateFlags,
 		libMode:               libMode,
 		service:               prog.Service,
 		interfaces:            interfaces,
@@ -799,24 +816,22 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// "Вызываемый" напрямую, нуждается в уже объявленных callableTypedefs/
 	// genericsCodeAfterCallables - обычная сущность (подавляющее
 	// большинство) по-прежнему объявляется РАНЬШЕ них, как и раньше.
-	var typedefs, typedefsAfterCallables strings.Builder
 	// entityNullablesEmitted - "?Сущность", чей typedef уже выведен перед
 	// сущностью с таким полем (остальные - nullablesAfterTypedefs).
 	entityNullablesEmitted := map[string]bool{}
 	if ctx.usesVtable {
-		typedefs.WriteString(vtableTypedefs(len(slots)))
+		p.typedefs.WriteString(vtableTypedefs(len(slots)))
 	}
 	// Массивы: без структур по значению внутри - раньше всех typedef'ов
 	// (earlyArrays, их могут хранить коллекции); со структурой - перед
 	// первой сущностью, у которой такое поле, остальные - после всех.
-	var earlyArrays strings.Builder
 	for _, a := range prog.Arrays {
 		if !arrayNeedsEntityTypedef(ctx, ir.Type{Kind: ir.KindArray, Entity: a.Name}) {
-			ensureArrayTypedefs(ctx, &earlyArrays, ir.Type{Kind: ir.KindArray, Entity: a.Name})
+			ensureArrayTypedefs(ctx, &p.earlyArrays, ir.Type{Kind: ir.KindArray, Entity: a.Name})
 		}
 	}
 	for _, ent := range prog.Entities {
-		dest := &typedefs
+		dest := &p.typedefs
 		if !ent.IsExternStruct {
 			// "внешняя структура" - поле "Вызываемый(...)" (если оно
 			// есть) эмитится ниже голым указателем на функцию
@@ -825,7 +840,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			// том, чтобы typedef колбэка был объявлен раньше.
 			for _, f := range ent.Fields {
 				if f.Type.Kind == ir.KindCallable || callableCollections[f.Type.Entity] || (f.Type.Kind == ir.KindNullable && ctx.nullableInner[f.Type.Entity].Kind == ir.KindCallable) {
-					dest = &typedefsAfterCallables
+					dest = &p.typedefsAfterCallables
 					break
 				}
 			}
@@ -848,17 +863,16 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		dest.WriteString(s)
 	}
 	for _, a := range prog.Arrays {
-		ensureArrayTypedefs(ctx, &typedefsAfterCallables, ir.Type{Kind: ir.KindArray, Entity: a.Name})
+		ensureArrayTypedefs(ctx, &p.typedefsAfterCallables, ir.Type{Kind: ir.KindArray, Entity: a.Name})
 	}
 
 	// vtables - статические таблицы диспетчеризации участвующих сущностей
 	// (см. vtable.go) - ссылаются на C-функции методов по адресу, поэтому
 	// должны идти в файле ПОСЛЕ protos (иначе &rech_M_... указывал бы на
 	// ещё не объявленную функцию - неявного объявления функций в C99 нет).
-	var vtables strings.Builder
 	for _, ent := range prog.Entities {
 		if ctx.dispatchParticipants[ent.Name] {
-			vtables.WriteString(generateVtableInstance(ctx, ent))
+			p.vtables.WriteString(generateVtableInstance(ctx, ent))
 		}
 	}
 
@@ -866,29 +880,28 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// "класс", не "структура") - см. generateIREntityCtor. "структура"
 	// продолжает конструироваться как compound literal прямо в месте
 	// вызова (generateIRNewExpr), без отдельной функции.
-	var ctors strings.Builder
 	for _, ent := range prog.Entities {
 		if ctx.entityIsRef(ent.Name) {
 			code, err := generateIREntityCtor(ctx, ent)
 			if err != nil {
 				return "", fmt.Errorf("сущность %q: конструктор: %w", ent.Name, err)
 			}
-			ctors.WriteString(code)
+			p.ctors.WriteString(code)
 		}
 	}
 
-	staticDecl := staticFieldsDecl(ctx, prog)
-	staticInit, err := staticFieldsInitCode(ctx, prog)
+	p.staticDecl = staticFieldsDecl(ctx, prog)
+	p.staticInit, err = staticFieldsInitCode(ctx, prog)
 	if err != nil {
 		return "", err
 	}
-	ctx.usesStaticInit = staticInit != ""
-	globalDecl := globalVarsDecl(ctx, prog)
-	globalInit, err := globalVarsInitCode(ctx, prog)
+	ctx.usesStaticInit = p.staticInit != ""
+	p.globalDecl = globalVarsDecl(ctx, prog)
+	p.globalInit, err = globalVarsInitCode(ctx, prog)
 	if err != nil {
 		return "", err
 	}
-	ctx.usesGlobalInit = globalInit != ""
+	ctx.usesGlobalInit = p.globalInit != ""
 
 	// genericsCode - typedef struct + функции для встроенных generic-
 	// коллекций, использованных в программе - переиспользует
@@ -921,7 +934,6 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// группа обязана видеть заранее - ВСЕ typedefs/typedefsAfterCallables
 	// (обе группы сущностей) - см. её появление в sb ниже, сразу после
 	// typedefsAfterCallables.
-	var genericsCode, genericsCodeAfterCallables, genericsCodeAfterEntities, indexSafeGetCode, toListCode strings.Builder
 	usesGenerics := len(prog.Generics) > 0
 	// hasStructTargets - здесь, потому что нужна для ctx.includesStringH
 	// (см. его package doc).
@@ -931,7 +943,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		genericByName[g.Name] = g
 	}
 	for _, g := range prog.Generics {
-		dest := &genericsCode
+		dest := &p.genericsCode
 		// Элемент "?Тип" ждёт свою обёртку, а та - то же, что и сам Тип
 		// (группы nullablesCode/nullablesAfterTypedefs/nullablesAfterCallables
 		// ниже) - бакет выбирается по внутреннему типу.
@@ -941,9 +953,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		}
 		switch {
 		case elemOrder.Kind == ir.KindCallable || g.KeyType.Kind == ir.KindCallable:
-			dest = &genericsCodeAfterCallables
+			dest = &p.genericsCodeAfterCallables
 		case genericNeedsEntities(ctx, entities, genericByName, g):
-			dest = &genericsCodeAfterEntities
+			dest = &p.genericsCodeAfterEntities
 		}
 		elemC := fromIRType(g.ElemType).cType(ctx)
 		// rech_new_<...> - конструктор "новый Список<T>()" и т. п.
@@ -969,7 +981,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 				dest.WriteString(listEqualCCode(ctx, g))
 			}
 			if g.NeedsSafeIndex {
-				indexSafeGetCode.WriteString(collections.ListIndexSafeGetCode(mangleType(g.Name), mangleType(ir.NullableOf(g.ElemType).String()), g.ElemType.Kind == ir.KindNullable))
+				p.indexSafeGetCode.WriteString(collections.ListIndexSafeGetCode(mangleType(g.Name), mangleType(ir.NullableOf(g.ElemType).String()), g.ElemType.Kind == ir.KindNullable))
 			}
 			if g.NeedsListLiteral {
 				dest.WriteString(collections.ListLiteralCode(mangleType(g.Name), elemC, mangleCtor(g.Name)))
@@ -980,14 +992,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 				mangleMethod(g.Name, "положить"), mangleMethod(g.Name, "снять"), mangleMethod(g.Name, "верх"),
 				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(ctx.display(rtmsg.EmptyStackOp(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
-			writeToListCode(&toListCode, generics, "stack", g, "значения", g.ElemType)
+			writeToListCode(&p.toListCode, p.generics, "stack", g, "значения", g.ElemType)
 		case "Очередь":
 			structC := mangleType(g.Name)
 			dest.WriteString(collections.QueueCollectionCode(elemC, structC,
 				mangleMethod(g.Name, "добавить"), mangleMethod(g.Name, "извлечь"), mangleMethod(g.Name, "первый"),
 				mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"), escapeCString(ctx.display(rtmsg.EmptyQueueOp(g.Name)))))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
-			writeToListCode(&toListCode, generics, "queue", g, "значения", g.ElemType)
+			writeToListCode(&p.toListCode, p.generics, "queue", g, "значения", g.ElemType)
 		case "Словарь":
 			keyC := fromIRType(g.KeyType).cType(ctx)
 			isStringKey := g.KeyType.Kind == ir.KindString
@@ -1000,18 +1012,18 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 				mangleMethod(g.Name, "удалить"), mangleMethod(g.Name, "длина"), mangleMethod(g.Name, "пусто"),
 				escapeCString(ctx.display(rtmsg.DictKeyNotFound(g.Name))), isStringKey))
 			dest.WriteString(collections.GenericCtorCode(structC, mangleCtor(g.Name)))
-			writeToListCode(&toListCode, generics, "dictKeys", g, "ключи", g.KeyType)
-			writeToListCode(&toListCode, generics, "dictValues", g, "значения", g.ElemType)
+			writeToListCode(&p.toListCode, p.generics, "dictKeys", g, "ключи", g.KeyType)
+			writeToListCode(&p.toListCode, p.generics, "dictValues", g, "значения", g.ElemType)
 			if g.Equatable {
 				dest.WriteString(dictEqualCCode(ctx, g))
 			}
 			if g.NeedsSafeIndex {
-				indexSafeGetCode.WriteString(collections.DictIndexSafeGetCode(mangleType(g.Name), keyC, mangleType(ir.NullableOf(g.ElemType).String()), g.ElemType.Kind == ir.KindNullable))
+				p.indexSafeGetCode.WriteString(collections.DictIndexSafeGetCode(mangleType(g.Name), keyC, mangleType(ir.NullableOf(g.ElemType).String()), g.ElemType.Kind == ir.KindNullable))
 			}
 		case "Множество":
 			ctx.usesDictString = ctx.usesDictString || g.KeyType.Kind == ir.KindString
 			dest.WriteString(setCollectionCode(ctx, g))
-			writeToListCode(&toListCode, generics, "dictKeys", g, "значения", g.KeyType)
+			writeToListCode(&p.toListCode, p.generics, "dictKeys", g, "значения", g.KeyType)
 		default:
 			return "", fmt.Errorf("неизвестный generic-шаблон %q", g.Template)
 		}
@@ -1035,19 +1047,18 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// nullablesAfterCallables - третья группа, "?Вызываемый(...)": обёртка
 	// хранит {fn, env} по значению, typedef сигнатуры обязан быть раньше
 	// (callableTypedefs).
-	var nullablesCode, nullablesAfterTypedefs, nullablesAfterCallables strings.Builder
 	usesNullables := len(prog.Nullables) > 0
 	for _, n := range prog.Nullables {
 		elemC := fromIRType(n.Inner).cType(ctx)
 		code := collections.NullableCode(mangleType(n.Name), elemC, escapeCString(rtmsg.NullAccess))
 		if n.Inner.Kind == ir.KindCallable {
-			nullablesAfterCallables.WriteString(code)
+			p.nullablesAfterCallables.WriteString(code)
 		} else if n.Inner.Kind == ir.KindEntity && entities[n.Inner.Entity] != nil {
 			if !entityNullablesEmitted[n.Name] {
-				nullablesAfterTypedefs.WriteString(code)
+				p.nullablesAfterTypedefs.WriteString(code)
 			}
 		} else {
-			nullablesCode.WriteString(code)
+			p.nullablesCode.WriteString(code)
 		}
 	}
 
@@ -1067,17 +1078,16 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// callableTypedefs (примитив/сама сущность параметром не заставляет
 	// сигнатуру ждать ничего, кроме себя самой) - эмитится позже, после
 	// genericsCodeAfterEntities (см. её появление в sb ниже).
-	var callableTypedefs, callableTypedefsAfterEntities strings.Builder
 	for _, sig := range prog.Callables {
-		dest := &callableTypedefs
-		for _, p := range sig.Params {
-			if entityCollections[p.Entity] {
-				dest = &callableTypedefsAfterEntities
+		dest := &p.callableTypedefs
+		for _, param := range sig.Params {
+			if entityCollections[param.Entity] {
+				dest = &p.callableTypedefsAfterEntities
 				break
 			}
 		}
-		if dest == &callableTypedefs && sig.Result != nil && entityCollections[sig.Result.Entity] {
-			dest = &callableTypedefsAfterEntities
+		if dest == &p.callableTypedefs && sig.Result != nil && entityCollections[sig.Result.Entity] {
+			dest = &p.callableTypedefsAfterEntities
 		}
 		dest.WriteString(callableStructTypedef(ctx, sig))
 	}
@@ -1088,13 +1098,10 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// (та же роль, что и у protos ниже для методов/конструкторов, но
 	// эмитируется в СВОЙ, более ранний блок sb - см. её появление там: protos
 	// сам заполняется/сбрасывается позже, ПОСЛЕ showFuncs).
-	var showFuncs, showProtos strings.Builder
 	// structEqFuncs/structEqProtos - тот же принцип, что и showFuncs/
 	// showProtos выше (заполняются НИЖЕ, после генерации тел - ctx.
 	// usesStructEq взводится "==" структуры внутри них, см. struct_eq.go).
-	var structEqFuncs, structEqProtos strings.Builder
 
-	var protos strings.Builder
 	if ctx.usesMutex {
 		// Прототипы - не только определения (mutexRuntimeCode, ниже, в
 		// builder "ctors") - "Блокировка" эмитится в out.Entities поздно
@@ -1102,19 +1109,19 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		// функций/методов программы), поэтому код, использующий её РАНЬШЕ
 		// по файлу, не может полагаться на текстовый порядок определений,
 		// как обычные сущности - только на эти прототипы.
-		protos.WriteString(syncprim.MutexPrototypes(mangleType(syncprim.MutexEntityName), mangleCtor(syncprim.MutexEntityName),
+		p.protos.WriteString(syncprim.MutexPrototypes(mangleType(syncprim.MutexEntityName), mangleCtor(syncprim.MutexEntityName),
 			mangleMethod(syncprim.MutexEntityName, "захватить"), mangleMethod(syncprim.MutexEntityName, "освободить")))
 	}
 	if ctx.usesSemaphore {
 		// Та же причина, что у mutexPrototypes выше - "Семафор" тоже может
 		// добавиться в out.Entities поздно относительно кода, который её
 		// использует.
-		protos.WriteString(syncprim.SemaphorePrototypes(mangleType(syncprim.SemaphoreEntityName), mangleCtor(syncprim.SemaphoreEntityName),
+		p.protos.WriteString(syncprim.SemaphorePrototypes(mangleType(syncprim.SemaphoreEntityName), mangleCtor(syncprim.SemaphoreEntityName),
 			mangleMethod(syncprim.SemaphoreEntityName, "захватить"), mangleMethod(syncprim.SemaphoreEntityName, "освободить")))
 	}
 	if ctx.usesDBTransaction {
 		// Та же причина, что у mutexPrototypes/semaphorePrototypes выше.
-		protos.WriteString(dbtxPrototypes())
+		p.protos.WriteString(dbtxPrototypes())
 	}
 	for _, ent := range prog.Entities {
 		for _, m := range ent.Methods {
@@ -1125,10 +1132,10 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 				continue
 			}
 			if m.IsStatic {
-				fmt.Fprintf(&protos, "%s %s(%s);\n", cReturnTypeFor(ctx, m.HasReturn, m.ReturnType), methodCName(ctx, ent.Name, m.Name), cParamListIR(ctx, m.Params))
+				fmt.Fprintf(&p.protos, "%s %s(%s);\n", cReturnTypeFor(ctx, m.HasReturn, m.ReturnType), methodCName(ctx, ent.Name, m.Name), cParamListIR(ctx, m.Params))
 				continue
 			}
-			fmt.Fprintf(&protos, "%s%s %s(%s);\n", exportAttr(ctx, m.Exported), cReturnTypeFor(ctx, m.HasReturn, m.ReturnType), methodCName(ctx, ent.Name, m.Name), cMethodParamListIR(ctx, ent.Name, m.Params))
+			fmt.Fprintf(&p.protos, "%s%s %s(%s);\n", exportAttr(ctx, m.Exported), cReturnTypeFor(ctx, m.HasReturn, m.ReturnType), methodCName(ctx, ent.Name, m.Name), cMethodParamListIR(ctx, ent.Name, m.Params))
 		}
 		// Прототипы rech_init_X/rech_new_X - тем же принципом, что и у
 		// методов выше: сущность, эмитированная в prog.Entities поздно
@@ -1146,13 +1153,13 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			if ent.Ctor != nil {
 				ctorParams = ent.Ctor.Params
 			}
-			fmt.Fprintf(&protos, "static void %s(%s);\n", mangleCtorInit(ent.Name), cMethodParamListIR(ctx, ent.Name, ctorParams))
+			fmt.Fprintf(&p.protos, "static void %s(%s);\n", mangleCtorInit(ent.Name), cMethodParamListIR(ctx, ent.Name, ctorParams))
 			ctorExported := ctx.exportedCtors[ent.Name]
 			ctorStatic := "static "
 			if ctorExported {
 				ctorStatic = ""
 			}
-			fmt.Fprintf(&protos, "%s%s%s *%s(%s);\n", ctorStatic, exportAttr(ctx, ctorExported), entityCName(ctx, ent.Name), ctorCName(ctx, ent.Name), cParamListIR(ctx, ctorParams))
+			fmt.Fprintf(&p.protos, "%s%s%s *%s(%s);\n", ctorStatic, exportAttr(ctx, ctorExported), entityCName(ctx, ent.Name), ctorCName(ctx, ent.Name), cParamListIR(ctx, ctorParams))
 		}
 	}
 	hasEntryPoint := false
@@ -1161,13 +1168,12 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			hasEntryPoint = true
 			continue
 		}
-		fmt.Fprintf(&protos, "%s%s %s(%s);\n", exportAttr(ctx, fn.Exported), cReturnTypeFor(ctx, fn.HasReturn, fn.ReturnType), funcCName(ctx, fn.Name), cParamListIR(ctx, fn.Params))
+		fmt.Fprintf(&p.protos, "%s%s %s(%s);\n", exportAttr(ctx, fn.Exported), cReturnTypeFor(ctx, fn.HasReturn, fn.ReturnType), funcCName(ctx, fn.Name), cParamListIR(ctx, fn.Params))
 	}
 	if !libMode && !hasEntryPoint {
 		return "", fmt.Errorf("в программе не найдена функция %q - она служит точкой входа", entryPointName)
 	}
 
-	var body strings.Builder
 	for _, ent := range prog.Entities {
 		for _, m := range ent.Methods {
 			if m.IsAbstract {
@@ -1177,7 +1183,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			if err != nil {
 				return "", fmt.Errorf("сущность %q: метод %q: %w", ent.Name, m.Name, err)
 			}
-			body.WriteString(mCode)
+			p.body.WriteString(mCode)
 		}
 	}
 	for _, fn := range prog.Functions {
@@ -1185,7 +1191,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("функция %q: %w", fn.Name, err)
 		}
-		body.WriteString(fnCode)
+		p.body.WriteString(fnCode)
 	}
 
 	// ctx.usesHTTP2 => ctx.usesSockets: рантайм HTTP/2 (http2.go)
@@ -1219,14 +1225,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	ctx.includesStdlibH = ctx.usesText || ctx.usesConcat || usesGenerics || usesNullables || ctx.usesPanic || ctx.usesConsoleInput || ctx.usesFileIO || ctx.usesCast || ctx.usesExceptions || ctx.usesDateTime || ctx.usesColor || ctx.usesQueryParams || ctx.usesCookies || ctx.usesRandom || ctx.usesStringOps || ctx.usesStringText || ctx.usesCrypto || ctx.usesEnv || ctx.usesRegex || ctx.usesHTTPHeaders || ctx.usesHTTPHeaderValues || hasStructTargets || ctx.usesExit || ctx.usesTZ || ctx.usesHumanDate || prog.UsesReflection
 	ctx.includesMathH = ctx.usesMath
 	if len(prog.ExternFuncs) > 0 {
-		protos.WriteString(externSymbolMacros)
+		p.protos.WriteString(externSymbolMacros)
 	}
 	for _, ext := range prog.ExternFuncs {
 		protoStr, err := externPrototypeOfIR(ctx, ext)
 		if err != nil {
 			return "", err
 		}
-		protos.WriteString(protoStr)
+		p.protos.WriteString(protoStr)
 	}
 
 	// showFuncs строится только теперь, когда ctx.usesShow уже окончательно
@@ -1256,16 +1262,16 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			if ctx.entityIsRef(ent.Name) {
 				paramType += " *"
 			}
-			fmt.Fprintf(&showProtos, "static void %s(%s);\n", showFuncName(ent.Name), paramType)
+			fmt.Fprintf(&p.showProtos, "static void %s(%s);\n", showFuncName(ent.Name), paramType)
 		}
 		for _, g := range prog.Generics {
-			fmt.Fprintf(&showProtos, "static void %s(%s *);\n", showFuncName(g.Name), mangleType(g.Name))
+			fmt.Fprintf(&p.showProtos, "static void %s(%s *);\n", showFuncName(g.Name), mangleType(g.Name))
 		}
 		for _, g := range prog.Generics {
-			showFuncs.WriteString(generateIRGenericShowFunc(ctx, g))
+			p.showFuncs.WriteString(generateIRGenericShowFunc(ctx, g))
 		}
 		for _, ent := range prog.Entities {
-			showFuncs.WriteString(generateIREntityShowFunc(ctx, ent))
+			p.showFuncs.WriteString(generateIREntityShowFunc(ctx, ent))
 		}
 	}
 
@@ -1282,16 +1288,24 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 				continue
 			}
 			cName := entityCName(ctx, ent.Name)
-			fmt.Fprintf(&structEqProtos, "static bool %s(%s, %s);\n", structEqFuncName(ent.Name), cName, cName)
+			fmt.Fprintf(&p.structEqProtos, "static bool %s(%s, %s);\n", structEqFuncName(ent.Name), cName, cName)
 		}
 		for _, ent := range prog.Entities {
 			if !ctx.structEqEntities[ent.Name] {
 				continue
 			}
-			structEqFuncs.WriteString(generateIRStructEqFunc(ctx, ent))
+			p.structEqFuncs.WriteString(generateIRStructEqFunc(ctx, ent))
 		}
 	}
 
+	return assembleSource(ctx, prog, p)
+
+}
+
+// assembleSource собирает C-файл из частей p в порядке, которого требует C:
+// всё, на что ссылается следующий кусок, должно быть объявлено раньше.
+func assembleSource(ctx *irGenCtx, prog *ir.Program, p *cParts) (string, error) {
+	var err error
 	var sb strings.Builder
 	writeIncludes(&sb, ctx, prog)
 	// RECH_THREAD_LOCAL - определён здесь, безусловно, ОДИН раз (не C11
@@ -1445,14 +1459,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		fmt.Fprintf(&entityForwardDecl, "typedef struct %[1]s %[1]s;\n", entityCName(ctx, ent.Name))
 	}
 	appendCodeIf(&sb, entityForwardDecl.Len() > 0, entityForwardDecl.String())
-	appendCodeIf(&sb, earlyArrays.Len() > 0, earlyArrays.String())
+	appendCodeIf(&sb, p.earlyArrays.Len() > 0, p.earlyArrays.String())
 
 	// До genericsCode (элемент "Список<?Целое>" хранится по значению -
 	// обёртка нужна раньше тела коллекции; внутренний тип "?Список<T>" -
 	// всего лишь указатель, ему хватает genericForwardDecl выше) и перед
 	// typedefs (сущность может нести nullable-поле по значению).
-	appendCodeIf(&sb, nullablesCode.Len() > 0, nullablesCode.String())
-	appendCodeIf(&sb, genericsCode.Len() > 0, genericsCode.String())
+	appendCodeIf(&sb, p.nullablesCode.Len() > 0, p.nullablesCode.String())
+	appendCodeIf(&sb, p.genericsCode.Len() > 0, p.genericsCode.String())
 	if prog.UsesReflection {
 		hasReflectAnyList := false
 		for _, g := range prog.Generics {
@@ -1488,9 +1502,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 			sb.WriteString(reflectGetFieldByTagHelperCode())
 		}
 	}
-	appendCodeIf(&sb, typedefs.Len() > 0, typedefs.String())
-	appendCodeIf(&sb, staticDecl != "", staticDecl)
-	appendCodeIf(&sb, nullablesAfterTypedefs.Len() > 0, nullablesAfterTypedefs.String())
+	appendCodeIf(&sb, p.typedefs.Len() > 0, p.typedefs.String())
+	appendCodeIf(&sb, p.staticDecl != "", p.staticDecl)
+	appendCodeIf(&sb, p.nullablesAfterTypedefs.Len() > 0, p.nullablesAfterTypedefs.String())
 
 	// После ОБЕИХ групп nullablesCode/nullablesAfterTypedefs - rech_accept
 	// (socketHelpers/socketHelpersTLS) возвращает "?Сокет" (обёртку
@@ -1512,15 +1526,15 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// И после ОБЕИХ групп nullablesCode/nullablesAfterTypedefs (нужна
 	// обёртка "?T" элемента, независимо от того, в какую из двух групп
 	// она попала) - см. package doc internal/backend/cbackend/index.go.
-	appendCodeIf(&sb, indexSafeGetCode.Len() > 0, indexSafeGetCode.String())
+	appendCodeIf(&sb, p.indexSafeGetCode.Len() > 0, p.indexSafeGetCode.String())
 
 	// После typedefs - использует rech_vtable_header/rech_T_Исключение,
 	// оба уже должны быть объявлены (см. exceptions.go).
 	appendCodeIf(&sb, ctx.usesExceptions, exceptionRuntimeCode(ctx))
-	appendCodeIf(&sb, callableTypedefs.Len() > 0, callableTypedefs.String())
-	appendCodeIf(&sb, nullablesAfterCallables.Len() > 0, nullablesAfterCallables.String())
+	appendCodeIf(&sb, p.callableTypedefs.Len() > 0, p.callableTypedefs.String())
+	appendCodeIf(&sb, p.nullablesAfterCallables.Len() > 0, p.nullablesAfterCallables.String())
 	// После callableTypedefs - см. её package doc выше (genericsCode).
-	appendCodeIf(&sb, genericsCodeAfterCallables.Len() > 0, genericsCodeAfterCallables.String())
+	appendCodeIf(&sb, p.genericsCodeAfterCallables.Len() > 0, p.genericsCodeAfterCallables.String())
 	// После ОБЕИХ групп typedefs/typedefsAfterCallables (rech_struct_eq_...
 	// сравнивает только уже объявленные поля структуры - typedef структуры
 	// достаточно, ничего из generic-коллекций ей не нужно) и ДО
@@ -1529,23 +1543,23 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// зовёт rech_struct_eq_... элемента, прототип/тело обязаны быть уже
 	// видны C здесь, а не после (как structEqProtos/structEqFuncs стояли
 	// раньше, ДО того, как "равен" начал ссылаться на них извне struct_eq.go).
-	appendCodeIf(&sb, typedefsAfterCallables.Len() > 0, typedefsAfterCallables.String())
+	appendCodeIf(&sb, p.typedefsAfterCallables.Len() > 0, p.typedefsAfterCallables.String())
 	appendCodeIf(&sb, ctx.zeroFuncs.Len() > 0, ctx.zeroFuncs.String())
-	appendCodeIf(&sb, structEqProtos.Len() > 0, structEqProtos.String())
-	appendCodeIf(&sb, structEqFuncs.Len() > 0, structEqFuncs.String())
+	appendCodeIf(&sb, p.structEqProtos.Len() > 0, p.structEqProtos.String())
+	appendCodeIf(&sb, p.structEqFuncs.Len() > 0, p.structEqFuncs.String())
 	// После ОБЕИХ групп typedefs/typedefsAfterCallables (коллекция с
 	// сущностью-элементом ждёт typedef именно этой сущности, а та могла
 	// попасть в любую из двух групп) - см. package doc genericsCodeAfterEntities
 	// выше. До showFuncs ниже - её третий проход зовёт rech_show_<такая
 	// коллекция>, функция должна быть уже объявлена.
-	appendCodeIf(&sb, genericsCodeAfterEntities.Len() > 0, genericsCodeAfterEntities.String())
+	appendCodeIf(&sb, p.genericsCodeAfterEntities.Len() > 0, p.genericsCodeAfterEntities.String())
 	// После ВСЕХ групп generic-коллекций - "ключи()"/"значения()" собирают
 	// Список<T>, который может стоять в любой из них (см. writeToListCode).
-	appendCodeIf(&sb, toListCode.Len() > 0, toListCode.String())
+	appendCodeIf(&sb, p.toListCode.Len() > 0, p.toListCode.String())
 	// После genericsCodeAfterEntities - см. package doc callableTypedefsAfterEntities выше.
-	appendCodeIf(&sb, callableTypedefsAfterEntities.Len() > 0, callableTypedefsAfterEntities.String())
-	appendCodeIf(&sb, showProtos.Len() > 0, showProtos.String())
-	appendCodeIf(&sb, ctx.usesShow && showFuncs.Len() > 0, showFuncs.String())
+	appendCodeIf(&sb, p.callableTypedefsAfterEntities.Len() > 0, p.callableTypedefsAfterEntities.String())
+	appendCodeIf(&sb, p.showProtos.Len() > 0, p.showProtos.String())
+	appendCodeIf(&sb, ctx.usesShow && p.showFuncs.Len() > 0, p.showFuncs.String())
 	// rech_dup - общий для HTTP-клиента/сервера и получить_от (адрес
 	// отправителя UDP-датаграммы копируется через rech_dup) - эмитится
 	// один раз перед всеми тремя (см. rechDupHelper).
@@ -1824,13 +1838,13 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// Переменные модуля - перед прототипами: к этому месту объявлены все
 	// типы, которые могут быть у переменной (тем же требованием, что у
 	// параметров в прототипах).
-	appendCodeIf(&sb, globalDecl != "", globalDecl)
-	appendCodeIf(&sb, protos.Len() > 0, protos.String())
+	appendCodeIf(&sb, p.globalDecl != "", p.globalDecl)
+	appendCodeIf(&sb, p.protos.Len() > 0, p.protos.String())
 
 	// vtables - ссылается на &rech_M_... (нужны protos выше).
-	appendCodeIf(&sb, vtables.Len() > 0, vtables.String())
-	appendCodeIf(&sb, staticInit != "", staticInit)
-	appendCodeIf(&sb, globalInit != "", globalInit)
+	appendCodeIf(&sb, p.vtables.Len() > 0, p.vtables.String())
+	appendCodeIf(&sb, p.staticInit != "", p.staticInit)
+	appendCodeIf(&sb, p.globalInit != "", p.globalInit)
 	sb.WriteString(libraryInitCode(ctx))
 	// После ctors - функции извлечения ("разобрать JSON"/"разобрать
 	// XML") конструируют целевые сущности через уже сгенерированный
@@ -1972,9 +1986,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// его только здесь, не раньше. rech_new_<Тип> (сам конструктор)
 	// прототипирован уже в protos выше - другой код зовёт его независимо
 	// от того, где эмитировано ЕГО ТЕЛО.
-	appendCodeIf(&sb, ctors.Len() > 0, ctors.String())
+	appendCodeIf(&sb, p.ctors.Len() > 0, p.ctors.String())
 
-	sb.WriteString(body.String())
+	sb.WriteString(p.body.String())
 	appendCodeIf(&sb, ctx.service, process.ServiceMainCode)
 	return resolveLineMarkers(sb.String()), nil
 }
