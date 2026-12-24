@@ -35,6 +35,12 @@ func (in *Interp) evalSerializeExpr(e *ir.SerializeExpr, env *Env, cc *callCtx) 
 
 func (in *Interp) jsonSerialize(sb *strings.Builder, v Value) {
 	switch v.Type.Kind {
+	case ir.KindNullable:
+		if v.Nullable == nil {
+			sb.WriteString("null")
+			return
+		}
+		in.jsonSerialize(sb, *v.Nullable)
 	case ir.KindInt:
 		sb.WriteString(strconv.FormatInt(v.I, 10))
 	case ir.KindFloat32, ir.KindFloat:

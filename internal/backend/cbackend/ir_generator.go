@@ -801,6 +801,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// genericsCodeAfterCallables - обычная сущность (подавляющее
 	// большинство) по-прежнему объявляется РАНЬШЕ них, как и раньше.
 	var typedefs, typedefsAfterCallables strings.Builder
+	// entityNullablesEmitted - "?Сущность", чей typedef уже выведен перед
+	// сущностью с таким полем (остальные - nullablesAfterTypedefs).
+	entityNullablesEmitted := map[string]bool{}
 	if ctx.usesVtable {
 		typedefs.WriteString(vtableTypedefs(len(slots)))
 	}
@@ -830,6 +833,14 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		}
 		for _, f := range ent.Fields {
 			ensureArrayTypedefs(ctx, dest, f.Type)
+			// Поле "?Сущность" хранит обёртку по значению - её typedef
+			// нужен до этой сущности (внутренняя уже объявлена выше).
+			if f.Type.Kind == ir.KindNullable && !entityNullablesEmitted[f.Type.Entity] {
+				if inner := ctx.nullableInner[f.Type.Entity]; inner.Kind == ir.KindEntity && entities[inner.Entity] != nil {
+					entityNullablesEmitted[f.Type.Entity] = true
+					dest.WriteString(collections.NullableCode(mangleType(f.Type.Entity), fromIRType(inner).cType(ctx), escapeCString(rtmsg.NullAccess)))
+				}
+			}
 		}
 		s, err := generateIREntityStruct(ctx, ent)
 		if err != nil {
@@ -1034,7 +1045,9 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		if n.Inner.Kind == ir.KindCallable {
 			nullablesAfterCallables.WriteString(code)
 		} else if n.Inner.Kind == ir.KindEntity && entities[n.Inner.Entity] != nil {
-			nullablesAfterTypedefs.WriteString(code)
+			if !entityNullablesEmitted[n.Name] {
+				nullablesAfterTypedefs.WriteString(code)
+			}
 		} else {
 			nullablesCode.WriteString(code)
 		}
