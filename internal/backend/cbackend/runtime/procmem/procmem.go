@@ -5,16 +5,15 @@
 // поле pid, mangleField("pid")).
 //
 // Три ветки на платформу, ЯВНО (#if defined(__linux__)/#elif defined(_WIN32)
-// /#else), не "#ifndef _WIN32" - живой найденный баг того же класса уже
-// был (SIGSTKFLT/SIGPWR, internal/backend/cbackend/runtime/signals),
-// process_vm_readv/writev и ptrace(PTRACE_ATTACH/PTRACE_DETACH) -
+// /#else), не "#ifndef _WIN32": process_vm_readv/writev и
+// ptrace(PTRACE_ATTACH/PTRACE_DETACH) -
 // расширения Linux, не обязаны существовать (или вести себя так же) на
 // других POSIX-системах - третья ветка (macOS и все остальные)
 // собирается, но паникует при первой же попытке реально подключиться,
 // вместо того чтобы либо не собраться вовсе, либо тихо повести себя иначе.
 //
 //   - rech_proc_attach - ОСТАНАВЛИВАЕТ целевой процесс на ОБЕИХ
-//     платформах (нужно единообразно - не только для tier1, но и для
+//     платформах (нужно единообразно - не только для памяти, но и для
 //     регистров/точек останова, runtime/procregs). Linux -
 //     ptrace(PTRACE_ATTACH) + waitpid. Windows - DebugActiveProcess
 //     (вызывающий становится ЕДИНСТВЕННЫМ отладчиком процесса) + первый
@@ -54,7 +53,7 @@ func RuntimeCode(procType, pidField, byteListType, attachFailedMsg, detachFailed
 // GetThreadContext/SetThreadContext и ContinueDebugEvent, который обязан
 // указать ИМЕННО тот pid/tid, что был в событии) - используется и здесь
 // (attach/detach), и в runtime/procregs (регистры/точки останова/
-// возобновить), поэтому таблица - здесь, в tier1.
+// возобновить), поэтому таблица - здесь.
 typedef struct {
     long long pid;
     DWORD tid;
@@ -93,8 +92,8 @@ static void rech_win_session_remove(long long pid) {
     }
 }
 
-// rech_enable_debug_privilege - живой найденный баг: DebugActiveProcess
-// падает с ERROR_ACCESS_DENIED даже на СВОЙ собственный дочерний процесс
+// rech_enable_debug_privilege - DebugActiveProcess падает с
+// ERROR_ACCESS_DENIED даже на СВОЙ собственный дочерний процесс
 // (запущенный обычным CreateProcess, БЕЗ флага DEBUG_PROCESS) - в отличие
 // от "родитель отлаживает потомка через CREATE_PROCESS с DEBUG_PROCESS",
 // подключение ПОСТФАКТУМ через DebugActiveProcess требует явно включённой

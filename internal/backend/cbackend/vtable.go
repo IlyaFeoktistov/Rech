@@ -22,6 +22,7 @@ package cbackend
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
@@ -143,7 +144,14 @@ func generateVtableInstance(ctx *irGenCtx, ent *ir.Entity) string {
 		vtableInstanceName(ent.Name),
 		ctx.excTypeIDs[ent.Name],
 	)
-	for name, slot := range ctx.dispatchSlots {
+	// По номеру слота: обход map дал бы разный C от сборки к сборке.
+	names := make([]string, 0, len(ctx.dispatchSlots))
+	for name := range ctx.dispatchSlots {
+		names = append(names, name)
+	}
+	sort.Slice(names, func(i, j int) bool { return ctx.dispatchSlots[names[i]] < ctx.dispatchSlots[names[j]] })
+	for _, name := range names {
+		slot := ctx.dispatchSlots[name]
 		definer := findVtableSlotFunc(ctx, ent.Name, name)
 		if definer == "" {
 			continue

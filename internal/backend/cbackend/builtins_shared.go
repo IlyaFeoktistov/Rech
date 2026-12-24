@@ -8,7 +8,7 @@ import (
 )
 
 // builtinFlags - какие runtime-хелперы понадобились из-за вызова встроенных
-// функций (internal/builtins, шаг 8) - единственная таблица диспетчеризации
+// функций (internal/builtins) - единственная таблица диспетчеризации
 // (builtinCallCode) на весь backend, чтобы её не пришлось поддерживать
 // отдельно на каждый путь кодогенерации.
 type builtinFlags struct {
@@ -19,13 +19,13 @@ type builtinFlags struct {
 	usesStrCmp bool
 	// usesPanic - нужен ли rech_panic (helper аварийного завершения
 	// процесса): встроенные generic-коллекции (выход за границы/операция на
-	// пустой коллекции, шаг 4.2), "утверждать" (ложное условие),
-	// целочисленное деление на ноль и большинство встроенных функций шага 8
+	// пустой коллекции), "утверждать" (ложное условие),
+	// целочисленное деление на ноль и большинство встроенных функций
 	// (неверный формат ввода, ошибка открытия/чтения файла, индекс
 	// аргумента вне диапазона) - все случаи используют один и тот же
 	// helper.
 	usesPanic bool
-	// usesMath - нужен ли <math.h> (встроенные функции шага 8: корень,
+	// usesMath - нужен ли <math.h> (встроенные функции: корень,
 	// степень, округлить, потолок, пол, модуль).
 	usesMath bool
 	// usesIntSign - нужен ли rech_sign (встроенная функция "знак") -
@@ -60,14 +60,14 @@ type builtinFlags struct {
 	// usesStringText - регистр/замена/префикс/суффикс (strutil.TextHelpers).
 	usesStringText bool
 	// usesConsoleInput - нужны ли rech_read_line/rech_read_int/
-	// rech_read_float (встроенные функции шага 8: прочитать_строку,
+	// rech_read_float (встроенные функции: прочитать_строку,
 	// прочитать_целое, прочитать_число) - все три хелпера эмитятся вместе,
 	// если использован хоть один (rech_read_int/rech_read_float построены
 	// поверх rech_read_line). Подразумевает usesPanic (некорректный формат
 	// ввода/конец ввода - тот же rech_panic, что и везде).
 	usesConsoleInput bool
 	// usesFileIO - нужны ли rech_open*/rech_read/rech_write/rech_close/
-	// rech_read_line_from_file (встроенные функции шага 8: открыть*/
+	// rech_read_line_from_file (встроенные функции: открыть*/
 	// прочитать/записать/закрыть, "для X в Файл") - платформенно-ветвящийся
 	// helper только в самом открытии файла (fopen против _wfopen), в
 	// отличие от usesConsoleInput/usesMath - те везде используют один и тот
@@ -79,7 +79,7 @@ type builtinFlags struct {
 	usesCurrentOS bool
 	// usesSockets - нужны ли rech_listen_tcp/rech_accept/rech_connect_tcp/
 	// rech_connect_udp/rech_send/rech_recv/rech_close_socket (встроенные
-	// функции шага 8: слушать_tcp/принять/подключиться_tcp/
+	// функции: слушать_tcp/принять/подключиться_tcp/
 	// подключиться_udp/отправить/получить/закрыть_сокет) - платформенно-
 	// ветвящийся helper (BSD-сокеты против Winsock), плюс -lws2_32 на
 	// Windows (internal/toolchain). Подразумевает usesPanic.
@@ -91,7 +91,7 @@ type builtinFlags struct {
 	// (rech_recv_from копирует адрес отправителя через rech_dup).
 	usesUDPDatagram bool
 	// usesHTTP - нужен ли rech_http_request/rech_recv_until_close/rech_dup
-	// (встроенная функция шага 9: "запрос", HTTP-клиент типа curl) - строит
+	// (встроенная функция: "запрос", HTTP-клиент типа curl) - строит
 	// HTTP/1.1-запрос и парсит ответ поверх уже существующих rech_connect_tcp/
 	// rech_send из socketHelpers, поэтому подразумевает usesSockets (и
 	// usesPanic - через них).
@@ -317,7 +317,7 @@ type builtinFlags struct {
 	// usesProcRegs - нужен ли procRegsRuntimeCode (procregs.go) -
 	// встроенные функции "регистры_процесса"/"установить_регистры_
 	// процесса"/"установить_точку_останова"/"снять_точку_останова"/
-	// "возобновить_процесс" (мини-отладчик, tier3) - гейтит "#include
+	// "возобновить_процесс" (мини-отладчик: регистры и точки останова) - гейтит "#include
 	// <sys/user.h>" (struct user_regs_struct) на Linux.
 	usesProcRegs bool
 	// usesKeyboard - нужен ли keyboard.RuntimeCode (runtime/keyboard) -
@@ -329,8 +329,8 @@ type builtinFlags struct {
 	usesKeyboard bool
 }
 
-// builtinCallCode генерирует C-вызов встроенной функции (internal/builtins,
-// шаг 8) - имя и типы аргументов уже проверены до этого места (internal/
+// builtinCallCode генерирует C-вызов встроенной функции (internal/builtins)
+// - имя и типы аргументов уже проверены до этого места (internal/
 // semantic), здесь только выбор конкретного C-вызова и включение нужных
 // runtime-флагов (математика - <math.h>, ввод - rech_read_*, тоже требует
 // usesPanic - некорректный формат ввода/конец ввода паникуют). ok == false -
@@ -818,7 +818,7 @@ func builtinCallCode(flags *builtinFlags, name string, args []string) (string, b
 		// префикс - обычная Строка, не литерал, известный на этапе
 		// компиляции), значит rech_http_request обязана уметь TLS
 		// безусловно, как только программа хоть раз вызывает "запрос" -
-		// см. package doc tls.go, tlsConnectCode (HTTP highload пункт 5).
+		// см. package doc tls.go, tlsConnectCode.
 		flags.usesTLS = true
 		return fmt.Sprintf("rech_http_request(%s)", args[0]), true
 	case "открыть_websocket", "принять_websocket", "websocket_отправить", "websocket_отправить_байты",
@@ -1301,10 +1301,10 @@ func intModHelperText(prefix string, w intWidthHelperSpec) string {
 `, w.cType, prefix, w.bits, rtmsg.DivisionByZero, w.min, divZeroPanicC)
 }
 
-// readHelpers - прочитать_строку/прочитать_целое/прочитать_число (шаг 8, без
+// readHelpers - прочитать_строку/прочитать_целое/прочитать_число (без
 // FFI - стандартный ввод есть у любой программы). rech_read_line
-// намеренно не использует POSIX-only getline (шаг 8 явно требует
-// кроссплатформенности) - растущий буфer поверх обычного
+// намеренно не использует POSIX-only getline (нет на Windows) - растущий
+// буфер поверх обычного
 // fgets, доступного в любом C. Каждый вызов возвращает новый malloc'нутый
 // буфер (как rech_str_concat) - статический/переиспользуемый буфер был бы
 // багом: две переменные, каждая из своего вызова прочитать_строку, не
@@ -1366,7 +1366,7 @@ static double rech_read_float(void) {
 `, rtmsg.ReadEOF)
 
 // fileHelpers - открыть*/прочитать/записать/закрыть и построчное чтение
-// для "для X в Y" (шаг 8, файловый ввод-вывод). rech_file_t - всегда
+// для "для X в Y" (файловый ввод-вывод). rech_file_t - всегда
 // "FILE *" (не int/HANDLE, как в первом срезе этой фичи) - стандартный C
 // stdio уже даёт буферизованное чтение/запись и построчный fgets
 // одинаково на всех платформах, поэтому единственное, что реально
@@ -1376,7 +1376,7 @@ static double rech_read_float(void) {
 // gcc/ld ломают кириллицу в аргументах командной строки, см.
 // internal/compiler.compileProgram) - значит нужен _wfopen с путём,
 // перекодированным в UTF-16 (windows.h - тут только за
-// MultiByteToWideChar, не за HANDLE/CreateFileW, как раньше). Сообщение
+// MultiByteToWideChar). Сообщение
 // об ошибке открытия строится в самом C-коде (snprintf с настоящими op/
 // путём), должно совпадать байт-в-байт с rtmsg.OpenFailedFormat (см.
 // internal/interp/builtins.go).
@@ -1480,15 +1480,14 @@ static char *rech_read_line_from_file(rech_file_t f, bool *ok) {
 }
 
 // rech_read_whole_file/rech_write_file/rech_append_file - высокоуровневые
-// обёртки без ручного открыть/прочитать(-в цикле)/закрыть (шаг 8) -
+// обёртки без ручного открыть/прочитать(-в цикле)/закрыть -
 // открывают, делают ровно одну операцию на весь файл, закрывают.
 // rech_write_whole_file - общий хвост записи/дозаписи, отличаются только
 // режимом открытия (как rech_open/rech_open_write/rech_open_append выше).
 static char *rech_read_whole_file(const char *path) {
     rech_file_t f = rech_open_mode(path, "rb", L"rb", "прочитать_файл");
-    // Растущий буфер вместо fseek(SEEK_END)+ftell - см. package doc
-    // rech_read_whole_file_bytes (bytesio.go) про найденный баг с virtual-
-    // файлами ("/proc/<pid>/maps" и подобные).
+    // Растущий буфер вместо fseek(SEEK_END)+ftell: у виртуальных файлов
+    // ("/proc/<pid>/maps" и подобных) SEEK_END не работает, ftell - 0.
     size_t cap = 4096, len = 0;
     char *buf = malloc(cap);
     for (;;) {
@@ -1549,24 +1548,11 @@ static void rech_append_file(const char *path, const char *content) {
 // -> обёртка "?Сокет" -> rech_accept), поэтому именно typedef выделен в
 // свой самый ранний, самостоятельный кусок, а не весь socketTypeAndConnectCode.
 //
-// Эмитируется БЕЗУСЛОВНО (ir_generator.go зовёт её не через
-// appendCodeIf(ctx.usesSockets, ...), как остальной сетевой рантайм, а
-// всегда) - НАЙДЕННЫЙ БАГ: "?Сокет" (nullable-обёртка "принять") попадает
-// в prog.Nullables БЕЗУСЛОВНО для ЛЮБОЙ программы (internal/semantic/
-// analyzer.go строит prog.Nullables сканом ВСЕХ когда-либо
-// зарегистрированных nullable-сущностей, а не только реально
-// использованных - registerNetworkFuncs регистрирует funcSig "принять"
-// безусловно, тем же принципом, что и остальные builtin'ы), значит
-// nullablesCode всегда пытается эмитировать обёртку вокруг rech_socket_t,
-// даже для программы, ни разу не тронувшей сети. "?Строка" (тот же
-// безусловный принцип регистрации у "получить_переменную_окружения",
-// registerEnvFuncs) с этим никогда не сталкивалась - "Строка" (const
-// char *) не нуждается в собственном typedef, а rech_socket_t раньше
-// был условным - настоящий cc падал "unknown type name rech_socket_t" на
-// любой программе без единого сетевого вызова. Поэтому typedef здесь
-// (в отличие от остального socketTypeAndConnectCode) самодостаточен - сам
-// несёт свой #include <winsock2.h> на Windows (SOCKET нужен уже здесь, а
-// не только там, где winsock2.h подключается условно, ниже).
+// Эмитируется безусловно (не через appendCodeIf(ctx.usesSockets, ...)):
+// на rech_socket_t ссылаются встроенные сущности с полем "Сокет"
+// ("ВебСокет") и обёртка "?Сокет", а они есть в программе и без единого
+// сетевого вызова. Поэтому typedef самодостаточен - сам подключает
+// <winsock2.h> на Windows.
 //
 // rech_net_init - Winsock требует WSAStartup до первого socket()/
 // getaddrinfo() в процессе, иначе оба падают с WSANOTINITIALISED. Зовётся
@@ -1728,11 +1714,9 @@ static rech_socket_t rech_connect_udp(const char *host, long long port) {
 // входа вместо отдельных rech_listen_tcp/rech_connect_tcp/rech_connect_udp/
 // rech_listen_udp выше: host[0] == '\0' решает "слушать" (bind, для tcp -
 // ещё и listen), непустой host - "подключиться" (connect). mode - индекс
-// СетевойПротокол (types.go: TCP=0, UDP=1), не строка (была строкой "tcp"/
-// "udp" - НАЙДЕНО по ходу examples/проекты/чат_сервер: опечатка в такой
-// строке молча давала бы рантайм-панику вместо ошибки компиляции) -
-// значение вне этих двух достижимо только явным целочисленным литералом
-// мимо самого перечисления - паника в рантайме, не ошибка компиляции.
+// СетевойПротокол (types.go: TCP=0, UDP=1), не строка - опечатку ловит
+// компилятор. Значение вне этих двух достижимо только целочисленным
+// литералом мимо перечисления - паника НеверныйАргумент.
 static rech_socket_t rech_network_node(long long mode, const char *host, long long port) {
     bool listening = host[0] == '\0';
     if (mode == 0) {
@@ -1754,33 +1738,22 @@ static rech_socket_t rech_network_node(long long mode, const char *host, long lo
 // socketTypeAndConnectCode выше и ir_generator.go, выбор socketHelpers/
 // socketHelpersTLS по ctx.usesTLS).
 //
-// Инкремент 6/6 async/await - rech_accept/
-// rech_send_raw/rech_socket_read_raw теперь КОРУТИНО-ОСВЕДОМЛЕНЫ: если
-// текущий код исполняется на лёгкой корутине (rech_coro_current != NULL,
-// internal/backend/cbackend/coroutine.go, Шаги 128-131), они не блокируют
-// ВЕСЬ поток ОС на ожидании сети - переводят сокет в неблокирующий режим
-// и уступают планировщику (rech_coro_wait_readable/writable), пока
-// epoll/kqueue не сообщит о реальной готовности; тот же самый вызов из
-// ОБЫЧНОГО (не корутинного) кода продолжает блокировать поток ОС как
-// раньше - НЕТ отдельных "_лёгкий"-имён (решено пользователем через
-// AskUserQuestion в самом начале плана - "как в C#": поведение зависит от
-// контекста выполнения, не от того, какую функцию позвали). Именно это и
-// даёт экономию на тысячах одновременно простаивающих соединений
-// (сценарий "50-100 тыс. открытых, по большей части ждущих соединений",
-// ради которого весь план и затевался) - см. examples/проекты/
-// центр_уведомлений (Шаг 132). TLS-сокеты (tls.go) этим шагом НЕ
-// затронуты - осознанно вне первой итерации (, Шаг
-// 127, "первая итерация - только TCP"). "установить_таймаут" не
-// действует, пока сокет в неблокирующем (корутинном) режиме - таймауты
-// самого ожидания fd (rech_coro_wait_readable/writable) - по-прежнему
-// открытый пункт (Шаг 129).
+// rech_accept/rech_send_raw/rech_socket_read_raw учитывают корутины: на
+// лёгкой корутине (rech_coro_current != NULL, runtime/concurrency) они не
+// блокируют поток ОС, а переводят сокет в неблокирующий режим и уступают
+// планировщику (rech_coro_wait_readable/writable), пока epoll/kqueue не
+// сообщит о готовности; вне корутины - обычный блокирующий вызов. Имена
+// функций одни и те же - поведение зависит от контекста, как в C#. Так
+// тысячи простаивающих соединений обслуживает один поток
+// (examples/проекты/центр_уведомлений). TLS-сокеты (tls.go) так не умеют;
+// "установить_таймаут" не действует, пока сокет в корутинном режиме.
 var plainSocketOpsCode = fmt.Sprintf(`static %[5]s rech_accept(rech_socket_t s) {
 #ifndef _WIN32
     // accept() не берёт флаг "не блокировать" напрямую (в отличие от
     // MSG_DONTWAIT у send/recv ниже) - fcntl/O_NONBLOCK переводит сам
     // сокет; остаётся неблокирующим и для последующих вызовов ПОСЛЕ
-    // этого (даже уже не на корутине) - осознанное, задокументированное
-    // упрощение первой итерации, реалистичный паттерн использования
+    // этого (даже уже не на корутине) - осознанное упрощение:
+    // реалистичный паттерн использования
     // (один и тот же слушающий сокет из одного и того же контекста
     // раз за разом) им не задет.
     if (rech_coro_current != NULL) {
@@ -1832,9 +1805,8 @@ var plainSocketOpsCode = fmt.Sprintf(`static %[5]s rech_accept(rech_socket_t s) 
 }
 
 // rech_send_raw - как rech_send, но по явной длине, не strlen(data) - для
-// содержимого, которое может нести нулевые байты (HTTP
-// highload - бинарно-безопасный HTTP-ответ, internal/backend/cbackend/
-// httpbytes.go). "rech_send" сама - тонкая обёртка над ней (len = strlen).
+// содержимого, которое может нести нулевые байты (бинарно-безопасный
+// HTTP-ответ, internal/backend/cbackend/httpbytes.go). "rech_send" сама - тонкая обёртка над ней (len = strlen).
 // MSG_DONTWAIT (POSIX, обе ветки BSD sockets - Linux и macOS) - в отличие
 // от accept() не нужно менять режим самого сокета фактом вызова, флаг
 // действует только на ЭТОТ вызов send() - см. package doc plainSocketOpsCode.
@@ -1975,7 +1947,7 @@ static char *rech_recv(rech_socket_t s, long long max) {
 // для программы, использующей "слушать_tcp_защищённо".
 var socketHelpers = socketTypeAndConnectCode + plainSocketOpsCode
 
-// httpHelpers - "запрос" (шаг 9, HTTP-клиент типа curl): строит HTTP/1.1-
+// httpHelpers - "запрос" (HTTP-клиент типа curl): строит HTTP/1.1-
 // запрос и парсит ответ поверх уже существующих rech_connect_tcp/rech_send/
 // rech_close_socket (socketHelpers) - не отдельный сетевой механизм.
 // "Запрос"/"Ответ" - фиксированные встроенные сущности (internal/semantic.
@@ -1987,8 +1959,7 @@ var socketHelpers = socketTypeAndConnectCode + plainSocketOpsCode
 // (rech_recv_until_close), не до предполагаемой длины - простой способ
 // получить ВСЕ байты ответа целиком, не разбирая Content-Length вовсе.
 // Chunked transfer encoding (сервер отвечает без Content-Length, вместо
-// него "Transfer-Encoding: chunked") - РАЗБИРАЕТСЯ (HTTP
-// highload пункт 4, chunked.go, rech_http_is_chunked/rech_http_dechunk) -
+// него "Transfer-Encoding: chunked") - РАЗБИРАЕТСЯ (chunked.go, rech_http_is_chunked/rech_http_dechunk) -
 // поскольку rech_recv_until_close уже дочитал весь чанкованный поток
 // целиком (до закрытия соединения), достаточно раскодировать его ОДНИМ
 // проходом уже после приёма, не по мере чтения.
@@ -2030,8 +2001,7 @@ var httpHelpers = fmt.Sprintf(`static char *rech_recv_until_close(rech_socket_t 
 }
 
 static rech_socket_t rech_http_open(%[8]s req) {
- // "https://" в начале "адреса" - TLS (HTTP highload
-    // пункт 5); "http://" - тот же принцип для симметрии/явности, хотя
+    // "https://" в начале "адреса" - TLS; "http://" - для симметрии, хотя
     // поведение и без него не меняется (обычное соединение) - обе схемы
     // отрезаются перед подключением/заголовком "Host:", реальный TCP-хост
     // ("адрес") никогда сам не несёт схему. Известное упрощение - схема

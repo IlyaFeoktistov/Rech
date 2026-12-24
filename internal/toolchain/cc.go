@@ -26,7 +26,7 @@ func (*CC) CompileC(cPath, binPath string, b compiler.CBuild) error {
 	if err != nil {
 		return fmt.Errorf("не удалось прочитать сгенерированный файл %q: %w", cPath, err)
 	}
-	return runCC(b, cPath, binPath, defaultLinkFlags(src, b))
+	return runCC(b, cPath, binPath, defaultLinkFlags(src, b), src)
 }
 
 // defaultLinkFlags - флаги линковки, которые компилятор ставит сам:
@@ -147,7 +147,9 @@ func ccArgs(b compiler.CBuild, cPath, out string, defaultLink []string, goos str
 // runCC запускает компилятор C: "<флаги C> <cPath> -o <out> <флаги
 // линковки>". Флаги проекта (b.CFlags/b.LinkFlags), если заданы, заменяют
 // встроенные целиком (см. compiler.CBuild, cFlags).
-func runCC(b compiler.CBuild, cPath, out string, defaultLink []string) error {
+// cacheSrc - содержимое cPath для кэша сборки (buildcache.go); nil - без
+// кэша (библиотеки).
+func runCC(b compiler.CBuild, cPath, out string, defaultLink []string, cacheSrc []byte) error {
 	path, err := findCCompiler(b.CCompiler)
 	if err != nil {
 		return err
@@ -157,6 +159,15 @@ func runCC(b compiler.CBuild, cPath, out string, defaultLink []string) error {
 		return err
 	}
 	args := ccArgs(b, cPath, out, defaultLink, runtime.GOOS, info)
+	cacheDir, cacheKey := "", ""
+	if cacheSrc != nil {
+		if cacheDir = buildCacheDir(); cacheDir != "" {
+			cacheKey = buildCacheKey(path, args, cPath, out, cacheSrc)
+			if buildCacheGet(cacheDir, cacheKey, out) {
+				return nil
+			}
+		}
+	}
 	// #nosec G204 -- пути приходят от локального пользователя, вызывающего свой же компилятор.
 	cmd := exec.Command(path, args...)
 	output, err := cmd.CombinedOutput()
@@ -165,6 +176,9 @@ func runCC(b compiler.CBuild, cPath, out string, defaultLink []string) error {
 			return fmt.Errorf("%s завершился с ошибкой: %w\n%s\n%s", path, err, string(output), hint)
 		}
 		return fmt.Errorf("%s завершился с ошибкой: %w\n%s", path, err, string(output))
+	}
+	if cacheKey != "" {
+		buildCachePut(cacheDir, cacheKey, out)
 	}
 	return nil
 }

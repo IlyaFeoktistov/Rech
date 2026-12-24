@@ -92,11 +92,9 @@ static void rech_write_bytes(rech_file_t f, %[1]s *b) {
 
 static %[1]s *rech_read_whole_file_bytes(const char *path) {
     rech_file_t f = rech_open_mode(path, "rb", L"rb", "прочитать_файл_байты");
-    // Растущий буфер вместо fseek(SEEK_END)+ftell (найденный баг - virtual-
-    // файлы вроде "/proc/<pid>/maps" не поддерживают SEEK_END, ftell там
-    // всегда 0, из-за чего файл читался как пустой) - тот же приём, что
-    // уже использует rech_read_pipe_thread (subprocess.go) для пайпов,
-    // размер которых заранее неизвестен ни при каких обстоятельствах.
+    // Растущий буфер вместо fseek(SEEK_END)+ftell: у виртуальных файлов
+    // ("/proc/<pid>/maps") SEEK_END не работает, ftell - 0. Тот же приём,
+    // что у rech_read_pipe_thread (subprocess.go) для пайпов.
     size_t cap = 4096, len = 0;
     unsigned char *buf = malloc(cap);
     for (;;) {

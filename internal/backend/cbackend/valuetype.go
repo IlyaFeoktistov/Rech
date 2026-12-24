@@ -192,8 +192,7 @@ var primitiveCTypes = map[valueType]string{
 
 // cType - C-тип, соответствующий t. Для kindEntity зависит от того,
 // "сущность"/"класс" ли name (ссылка - указатель, GC_MALLOC) или
-// "структура" (значение - сама структура, как раньше единственно возможное
-// представление любой сущности) - см. ctx.entityIsRef.
+// "структура" (значение - сама структура) - см. ctx.entityIsRef.
 func (t valueType) cType(ctx *irGenCtx) string {
 	if t.kind == kindDecimal {
 		ctx.usesDecimal = true

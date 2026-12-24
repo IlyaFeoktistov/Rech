@@ -97,13 +97,3 @@ func (f *Function) Write(w *Writer) {
 	w.indent--
 	w.Line("}")
 }
-
-// Prototype пишет только сигнатуру, как объявление ("...;\n"), без тела -
-// та же writeSignature, что и Write, гарантирует, что прототип не может
-// разойтись с настоящим определением этой же *Function (см. package doc
-// generateHeader про этот риск).
-func (f *Function) Prototype(w *Writer) {
-	w.writeIndent()
-	f.writeSignature(w)
-	w.Raw(";\n")
-}
