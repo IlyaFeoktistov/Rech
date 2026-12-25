@@ -342,8 +342,11 @@ func (a *Analyzer) collectEntities(prog *ast.Program) error {
 		HasCtor:        true,
 		CtorParams:     []ir.Type{ir.TypeString},
 		CtorParamNames: []string{"сообщение"},
+		OwnInterfaces:  []string{stringerInterfaceName},
 	}
-	methods["Исключение"] = map[string]funcSig{}
+	methods["Исключение"] = map[string]funcSig{
+		stringerMethodName: {ReturnType: ir.TypeString, HasReturn: true},
+	}
 	registerPanicEntities(entities, methods)
 	registerErrorEntities(entities, methods)
 	// bag - собирает диагностики НЕЗАВИСИМЫХ объявлений (и "внешняя
@@ -1364,7 +1367,8 @@ func (a *Analyzer) buildIR(prog *ast.Program) (*ir.Program, error) {
 		// "новое Исключение(сообщение)" продолжает работать без единой
 		// строки пользовательского кода, тем же принципом, что и у
 		// `Exception(String message)` в Java/C# - см. systemExceptionCtor.
-		&ir.Entity{Name: "Исключение", Fields: systemExceptionFields(), Ctor: systemExceptionCtor()},
+		&ir.Entity{Name: "Исключение", Fields: systemExceptionFields(), Ctor: systemExceptionCtor(),
+			Interfaces: []string{stringerInterfaceName}, Methods: []*ir.Method{messageStringerMethod("Исключение")}},
 	)
 	out.Entities = append(out.Entities, panicIREntities()...)
 	out.Entities = append(out.Entities, errorIREntities()...)

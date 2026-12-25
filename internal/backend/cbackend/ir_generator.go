@@ -18,6 +18,7 @@ import (
 	"github.com/IlyaFeoktistov/Rech/internal/backend/cbackend/runtime/syncprim"
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
 	"github.com/IlyaFeoktistov/Rech/internal/rtmsg"
+	"github.com/IlyaFeoktistov/Rech/internal/semantic"
 )
 
 // byteListType - см. internal/semantic/bytesio.go, тот же принцип
@@ -1146,7 +1147,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 		fmt.Fprintf(&p.protos, "%s%s %s(%s);\n", exportAttr(ctx, fn.Exported), cReturnTypeFor(ctx, fn.HasReturn, fn.ReturnType), funcCName(ctx, fn.Name), cParamListIR(ctx, fn.Params))
 	}
 	if !libMode && !hasEntryPoint {
-		return "", fmt.Errorf("в программе не найдена функция %q - она служит точкой входа", entryPointName)
+		return "", semantic.MissingEntryPoint()
 	}
 
 	for _, ent := range prog.Entities {

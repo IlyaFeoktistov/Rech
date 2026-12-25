@@ -10,7 +10,7 @@ import (
 // независимый от "Исключение" (поймать(Исключение) паники не ловит) - и
 // наследники по сути ошибки. Есть в любой программе: рантайм бросает их
 // сам (выход за границы, деление на ноль, ...), а программа может ловить
-// по имени и объявлять свои ("сущность X наследует Паника" + "выбросить").
+// по имени и объявлять свои ("сущность X наследует Панику" + "выбросить").
 // Единственное поле - "сообщение"; реализует "Строчный" (в_строку() -
 // сообщение), поэтому "${о}"/"вывести о" печатают текст паники.
 
@@ -48,16 +48,7 @@ func panicIREntities() []*ir.Entity {
 		}
 		if name == rtmsg.PanicEntity {
 			ent.Interfaces = []string{stringerInterfaceName}
-			ent.Methods = []*ir.Method{{
-				Name:       stringerMethodName,
-				ReturnType: ir.TypeString,
-				HasReturn:  true,
-				Body: []ir.Stmt{&ir.ReturnStmt{Value: &ir.FieldAccess{
-					Receiver: &ir.ThisExpr{Entity: name},
-					Field:    "сообщение",
-					Type:     ir.TypeString,
-				}}},
-			}}
+			ent.Methods = []*ir.Method{messageStringerMethod(name)}
 		} else {
 			ent.BaseName = rtmsg.PanicEntity
 		}
@@ -93,4 +84,19 @@ func throwableRoot(entities map[string]entitySig, entity string) string {
 		return rtmsg.PanicEntity
 	}
 	return systemExceptionEntity
+}
+
+// messageStringerMethod - "в_строку()" корня встроенной иерархии
+// ("Паника", "Исключение"): возвращает "сообщение".
+func messageStringerMethod(entity string) *ir.Method {
+	return &ir.Method{
+		Name:       stringerMethodName,
+		ReturnType: ir.TypeString,
+		HasReturn:  true,
+		Body: []ir.Stmt{&ir.ReturnStmt{Value: &ir.FieldAccess{
+			Receiver: &ir.ThisExpr{Entity: entity},
+			Field:    "сообщение",
+			Type:     ir.TypeString,
+		}}},
+	}
 }

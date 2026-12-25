@@ -36,13 +36,15 @@ import (
 	"bufio"
 	"database/sql"
 	"fmt"
-	"github.com/IlyaFeoktistov/Rech/internal/decimal"
-	"github.com/IlyaFeoktistov/Rech/internal/textutf8"
 	"io"
 	"net"
 	"os"
 	"reflect"
 	"sync"
+
+	"github.com/IlyaFeoktistov/Rech/internal/decimal"
+	"github.com/IlyaFeoktistov/Rech/internal/semantic"
+	"github.com/IlyaFeoktistov/Rech/internal/textutf8"
 
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
 	"github.com/IlyaFeoktistov/Rech/internal/rtmsg"
@@ -757,7 +759,7 @@ func newInterp(prog *ir.Program, out io.Writer, stdin io.Reader) (*Interp, *ir.F
 	}
 	main, ok := in.funcs[entryPointName]
 	if !ok {
-		return nil, nil, fmt.Errorf("в программе не найдена функция %q - она служит точкой входа", entryPointName)
+		return nil, nil, semantic.MissingEntryPoint()
 	}
 	return in, main, nil
 }

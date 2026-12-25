@@ -178,6 +178,7 @@ func New(tokens []lexer.Token) *Parser {
 	if err := morph.RegisterSystemVerbs(dict); err != nil {
 		panic(fmt.Sprintf("internal/morph.SystemVerbs: %v", err))
 	}
+	registerBuiltinTypeNouns(dict)
 	return &Parser{tokens: tokens, dict: dict}
 }
 
