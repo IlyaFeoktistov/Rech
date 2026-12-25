@@ -66,3 +66,13 @@ func boxAny(sc *ctx, value ir.Expr, line int) (ir.Expr, error) {
 	}
 	return &ir.CastExpr{Value: value, To: ir.TypeAny}, nil
 }
+
+// nothingAsAny - "Ничто" там, где ожидается "Значение": пустое "Значение",
+// то же, что даёт заворачивание "?Тип" со значением "Ничто".
+func nothingAsAny(sc *ctx, line int) (ir.Expr, error) {
+	nt, err := resolveNullableTypeName(sc.entities, sc.methods, sc.aliases, sc.interfaces, sc.enums, "?"+ir.TypeInt.String())
+	if err != nil {
+		return nil, err
+	}
+	return boxAny(sc, &ir.NullLiteral{Type: nt, Line: line}, line)
+}
