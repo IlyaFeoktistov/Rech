@@ -55,6 +55,11 @@ func (p *Parser) parseUseDecl() (*ast.UseDecl, error) {
 			alias = a
 		}
 		names = append(names, ast.UseName{Name: name.Value, Alias: alias, Line: name.Line})
+		if isTypeName(alias) {
+			// Импортированный тип в склонённой форме: "наследует
+			// ИмпортированнуюСущность", "относится к ИмпортированномуТипу".
+			p.registerNoun(alias)
+		}
 		if p.cur().Type != lexer.COMMA {
 			break
 		}

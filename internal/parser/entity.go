@@ -41,6 +41,7 @@ func (p *Parser) parseStatesSection(entityName string) ([]ast.StateDecl, error) 
 			return nil, diagnostics.WrapAt(err, diagnostics.Position{Line: w.Line, Col: w.Col}, "состояние %q (творительный падеж для \"становится\")", w.Value)
 		}
 		states[i] = ast.StateDecl{Name: w.Value, TypeName: capitalizeFirst(long) + entityName, BecomeForm: become, Line: w.Line}
+		p.registerNoun(states[i].TypeName)
 	}
 	return states, nil
 }

@@ -57,6 +57,7 @@ func (p *Parser) parseTemplateExprPart(part lexer.TemplatePart) (ast.Expr, error
 	if err != nil {
 		return nil, err
 	}
+	p.warnings = sub.warnings
 	if sub.cur().Type != lexer.EOF {
 		return nil, errAt(sub.cur().Line, sub.cur().Col, CodeTemplate, "лишние символы после выражения")
 	}

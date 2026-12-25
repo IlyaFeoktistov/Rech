@@ -8,9 +8,41 @@ type AgreementFix struct {
 	Want string
 }
 
-// AgreementFixes - рассогласованные модификаторы в потоке токенов toks по
-// порядку (общая часть быстрого исправления LSP и rech fmt).
+// AgreementFixes - рассогласованные формы в потоке токенов toks, включая
+// вставки "${...}" шаблонных строк (общая часть быстрого исправления LSP и
+// rech fmt): модификаторы и "новый" по роду/числу, тип после "относится к"
+// по падежу.
 func AgreementFixes(toks []lexer.Token) []AgreementFix {
+	segs := tokenSegments(toks)
+	dt := newDativeTypes(toks)
+	var out []AgreementFix
+	for _, seg := range segs {
+		out = append(out, modifierFixes(seg)...)
+		out = append(out, dt.fixes(seg)...)
+	}
+	return out
+}
+
+// tokenSegments - toks и токены каждой вставки "${...}" шаблонных строк
+// (рекурсивно) отдельными последовательностями: соседство токенов через
+// границу вставки ничего не значит.
+func tokenSegments(toks []lexer.Token) [][]lexer.Token {
+	segs := [][]lexer.Token{toks}
+	for _, t := range toks {
+		for _, part := range t.Parts {
+			if !part.Expr {
+				continue
+			}
+			if sub, err := lexer.TemplatePartTokens(part); err == nil {
+				segs = append(segs, tokenSegments(sub)...)
+			}
+		}
+	}
+	return segs
+}
+
+// modifierFixes - модификаторы и "новый", не согласованные по роду/числу.
+func modifierFixes(toks []lexer.Token) []AgreementFix {
 	var out []AgreementFix
 	check := func(mod lexer.Token, typeName string) {
 		if want, ok := ModifierFormFor(mod, typeName); ok && want != mod.Value {
