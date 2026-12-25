@@ -109,8 +109,12 @@ func (p *Parser) ParseProgramLenient() (*ast.Program, []error) {
 // строках) пропускаются целиком. Продвигается минимум на один токен.
 func (p *Parser) recoverToNextStatement(start int) {
 	p.pos = start
-	p.advance()
 	depth := 0
+	switch p.cur().Type {
+	case lexer.LBRACE, lexer.LPAREN, lexer.LBRACKET:
+		depth = 1
+	}
+	p.advance()
 	for {
 		switch p.cur().Type {
 		case lexer.EOF:

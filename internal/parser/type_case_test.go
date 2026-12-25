@@ -69,3 +69,10 @@ func TestAgreementFixesRelatesTo(t *testing.T) {
 		t.Fatalf("исправления %v, ожидалось %s", got, want)
 	}
 }
+
+func TestBareBlockMessage(t *testing.T) {
+	_, err := parseSource(t, "функция главная\n{\n    {\n        Целое а = 1\n    }\n}\n")
+	if err == nil || !strings.Contains(err.Error(), "без \"если\", \"пока\" или \"для\" не поддерживается") {
+		t.Fatalf("ожидалось сообщение о блоке без условия, получено %v", err)
+	}
+}
