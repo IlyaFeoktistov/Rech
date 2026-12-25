@@ -70,8 +70,8 @@ type pbSerGen struct {
 	code      strings.Builder
 }
 
-// protobufSerializeRuntimeCode - см. package doc, вызывается через
-// resolveRuntimeCode (ir_generator.go) только когда prog.
+// protobufSerializeRuntimeCode - см. package doc, вызывается секцией
+// targetsSection (assemble.go) только когда prog.
 // ProtobufSerializeTargets непуст. targets - ВСЕГДА сущности/структуры
 // (protobufTopLevelMessage, internal/semantic/protobuf.go гарантирует, что
 // верхний уровень "сериализовать PROTOBUF" - только message, не примитив/
@@ -397,8 +397,8 @@ type pbDecGen struct {
 	code      strings.Builder
 }
 
-// protobufParseRuntimeCode - см. package doc, вызывается через
-// resolveRuntimeCode только когда prog.ProtobufParseTargets непуст. targets
+// protobufParseRuntimeCode - см. package doc, вызывается секцией
+// targetsSection только когда prog.ProtobufParseTargets непуст. targets
 // - всегда сущности/структуры (protobufTopLevelMessage).
 func protobufParseRuntimeCode(ctx *irGenCtx, prog *ir.Program, targets []ir.Type) (string, error) {
 	generics := make(map[string]ir.GenericInstantiation, len(prog.Generics))

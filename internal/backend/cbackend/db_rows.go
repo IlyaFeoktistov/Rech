@@ -10,8 +10,8 @@ import (
 // dbRowsRuntimeCode - C-функции "маппинг строки результата запроса в
 // сущность" (rech_db_rows_to_<Тип>), по одной на каждый элемент
 // prog.DBRowTargets (internal/semantic/db_rows.go) - см. package doc
-// ir.DBRowsAsExpr. Сигнатура - ResolveFn (ir_generator.go,
-// resolveRuntimeCode), тем же принципом, что jsonRuntimeCode.
+// ir.DBRowsAsExpr. Секция targetsSection (assemble.go), тем же
+// принципом, что jsonRuntimeCode.
 //
 // Каждая функция берёт rows (уже готовый "Список<Словарь<Строка,
 // Значение>>", результат "запросить"/"выполнить"), строит новый
