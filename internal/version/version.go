@@ -10,4 +10,4 @@
 // git-тегом на коммите, а не этим файлом - go.mod версии не хранит.
 package version
 
-var Version = "0.2.1"
+var Version = "0.3.0"
