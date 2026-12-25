@@ -19,8 +19,15 @@ func analyzeNamedCast(sc *ctx, e *ast.CastExpr, value ir.Expr, from, to ir.Type)
 	if id, ok := e.Value.(*ast.Identifier); ok {
 		operand = id.Name
 	}
-	return nil, errAtLine(e.Line, CodeTypeMismatch, "приведение \"(%s) значение\" есть только у примитивов, указателей и внешних сущностей - распаковать \"Значение\" в %s можно через \"как\"", e.Type, e.Type).
-		WithHint("%s как %s", operand, e.Type)
+	switch {
+	case from == ir.TypeAny:
+		return nil, errAtLine(e.Line, CodeTypeMismatch, "приведение \"(%s) значение\" есть только у примитивов, указателей и внешних сущностей - распаковать \"Значение\" в %s можно через \"как\"", e.Type, e.Type).
+			WithHint("%s как %s", operand, e.Type)
+	case from.Kind == ir.KindNullable && nullableInner(sc, from) == to:
+		return nil, errAtLine(e.Line, CodeTypeMismatch, "%s не разворачивается приведением \"(%s)\" - проверьте, что значение есть", from, e.Type).
+			WithHint("если %s != Ничто { ... } - внутри %s имеет тип %s", operand, operand, to)
+	}
+	return nil, errAtLine(e.Line, CodeTypeMismatch, "приведение \"(%s) значение\" есть только у примитивов, указателей и внешних сущностей, получено %s", e.Type, from)
 }
 
 // pointerCastAllowed - хотя бы одна сторона - Указатель<T>, другая - тоже
