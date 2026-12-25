@@ -1538,7 +1538,7 @@ static void rech_append_file(const char *path, const char *content) {
 // rechSocketTypedef - typedef rech_socket_t/RECH_INVALID_SOCKET - ОТДЕЛЬНО
 // от остального socketTypeAndConnectCode (которое ссылается на этот тип,
 // но само эмитируется намного позже, вперемешку с rech_accept - см.
-// ir_generator.go, appendCodeIf(prog.UsesSockets...)) и эмитируется РАНЬШЕ
+// секции sockets/socketsTLS в assemble.go) и эмитируется РАНЬШЕ
 // nullablesCode (nullable.go) - тем же принципом, что и dbHandleTypedefCode
 // (db.go): "?Сокет" ("принять" теперь возвращает nullable) несёт
 // rech_socket_t как элемент своей обёртки (nullableCollectionCCode,
@@ -1548,7 +1548,7 @@ static void rech_append_file(const char *path, const char *content) {
 // -> обёртка "?Сокет" -> rech_accept), поэтому именно typedef выделен в
 // свой самый ранний, самостоятельный кусок, а не весь socketTypeAndConnectCode.
 //
-// Эмитируется безусловно (не через appendCodeIf(ctx.usesSockets, ...)):
+// Эмитируется безусловно (секция socketTypedef без условия):
 // на rech_socket_t ссылаются встроенные сущности с полем "Сокет"
 // ("ВебСокет") и обёртка "?Сокет", а они есть в программе и без единого
 // сетевого вызова. Поэтому typedef самодостаточен - сам подключает
