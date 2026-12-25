@@ -151,6 +151,9 @@ func coerceExpr(sc *ctx, e ast.Expr, target ir.Type) (ir.Expr, error) {
 		// ниже), а буквальный нулевой указатель - см. package doc
 		// ir.NullLiteral.Type для разбора по Kind в generateIRExpr/
 		// evalNullLiteral обоих бэкендов.
+		if target == ir.TypeAny {
+			return nothingAsAny(sc, nl.Line)
+		}
 		if target.Kind != ir.KindNullable && target.Kind != ir.KindPointer {
 			return nil, errAtLine(nl.Line, CodeNullable, "\"Ничто\" допустимо только для значения nullable-типа (\"?Тип\") или \"Указатель<T>\", ожидался %s", target)
 		}

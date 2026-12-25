@@ -71,7 +71,7 @@ message User {
 	}
 }
 
-func TestImportEnumFieldBecomesIntWithComment(t *testing.T) {
+func TestImportEnumFieldTypedByEnum(t *testing.T) {
 	dir := t.TempDir()
 	path := writeProto(t, dir, "a.proto", `
 syntax = "proto3";
@@ -92,8 +92,8 @@ message User {
 	if !strings.Contains(out, "перечисление Role") {
 		t.Errorf("ожидалось перечисление Role, получено:\n%s", out)
 	}
-	if !strings.Contains(out, "Целое role `protobuf:1`") {
-		t.Errorf("ожидалось поле role типа Целое, получено:\n%s", out)
+	if !strings.Contains(out, "Role role `protobuf:1`") {
+		t.Errorf("ожидалось поле role типа Role, получено:\n%s", out)
 	}
 }
 

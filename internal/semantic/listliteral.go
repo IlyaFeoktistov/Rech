@@ -127,6 +127,9 @@ func literalElemType(sc *ctx, e *ast.ListLiteral, types []ir.Type) (ir.Type, err
 // оборачиваются, "...список" - только с ровно тем же типом элемента.
 func coerceListElem(sc *ctx, raw ast.Expr, v ir.Expr, vt ir.Type, isSpread bool, elemType ir.Type, i, line int) (ir.Expr, error) {
 	if nl, isNull := raw.(*ast.NullLiteral); isNull {
+		if elemType == ir.TypeAny {
+			return nothingAsAny(sc, nl.Line)
+		}
 		if elemType.Kind != ir.KindNullable {
 			return nil, errAtLine(line, CodeNullable, "элемент %d литерала списка - \"Ничто\", но элемент списка %s не nullable-тип (нужен \"?Тип\")", i+1, elemType)
 		}
