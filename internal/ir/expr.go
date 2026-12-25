@@ -312,6 +312,10 @@ func TypeOf(e Expr) Type {
 		return TypeBool
 	case *NullCoalesceExpr:
 		return e.Type
+	case *NullBindExpr:
+		return e.Type
+	case *NullBoundRef:
+		return e.Type
 	case *ListIndexExpr:
 		return e.Type
 	case *DictIndexExpr:

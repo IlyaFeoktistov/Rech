@@ -371,6 +371,21 @@ func generateIRExpr(ctx *irGenCtx, e ir.Expr) (string, valueType, error) {
 		arr := fmt.Sprintf("(%s[]){%s}", elemC, strings.Join(codes, ", "))
 		return fmt.Sprintf("%s(%dLL, %s)", fn, len(e.Elems), arr), fromIRType(e.Type), nil
 
+	case *ir.NullBindExpr:
+		valueCode, _, err := generateIRExpr(ctx, e.Value)
+		if err != nil {
+			return "", typeUnknown, err
+		}
+		bodyCode, _, err := generateIRExpr(ctx, e.Body)
+		if err != nil {
+			return "", typeUnknown, err
+		}
+		src := fromIRType(ir.TypeOf(e.Value))
+		return fmt.Sprintf("({ %s %s = %s; %s; })", mangleType(src.entity), nullBoundCName(e.ID), valueCode, bodyCode), fromIRType(e.Type), nil
+
+	case *ir.NullBoundRef:
+		return nullBoundCName(e.ID), fromIRType(e.Type), nil
+
 	case *ir.NullCoalesceExpr:
 		leftCode, _, err := generateIRExpr(ctx, e.Left)
 		if err != nil {
@@ -970,4 +985,9 @@ func generateIRCallCode(ctx *irGenCtx, e *ir.CallExpr, cName string, isExtern bo
 		return code, fromIRType(e.Type), nil
 	}
 	return callCode, fromIRType(e.Type), nil
+}
+
+// nullBoundCName - C-переменная значения ir.NullBindExpr.
+func nullBoundCName(id int) string {
+	return fmt.Sprintf("rech_nb_%d", id)
 }

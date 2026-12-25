@@ -234,6 +234,15 @@ func (p *Parser) parseStatement() (ast.Stmt, error) {
 			return p.parseNaturalMethodCallContinuation(call)
 		}
 		return nil, errAt(p.cur().Line, p.cur().Col, CodeContextRestrict, "\"этот\" в начале инструкции допустимо только с полем, методом или переходом состояния (\"этот.поле = ...\"/\"этот.метод(...)\"/\"этот становится ...\")")
+	case lexer.LBRACE:
+		// Блок без "если"/"пока"/"для" в языке не предусмотрен - чаще всего
+		// это потерянное условие перед "{".
+		start := p.cur()
+		if _, err := p.parseBlock(); err != nil {
+			return nil, err
+		}
+		return nil, errAt(start.Line, start.Col, CodeUnexpectedToken, "блок \"{ ... }\" без \"если\", \"пока\" или \"для\" не поддерживается").
+			WithHint("проверьте, не пропущено ли условие перед \"{\"; для своей области видимости вынесите код в функцию")
 	default:
 		return nil, errAt(p.cur().Line, p.cur().Col, CodeUnexpectedToken, "неожиданный токен %q в теле функции", p.cur().Value)
 	}

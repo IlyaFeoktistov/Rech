@@ -142,6 +142,10 @@ type funcSig struct {
 // проходом (collectEntitySigs) - тот же принцип, что и funcSig, отдельный
 // тип от cbackend.entitySig (IR не должен знать про cbackend).
 type entitySig struct {
+	// Forward - предварительная запись сущности, ещё не собранной
+	// collectOneEntity: имя уже годится как тип поля (сущности ссылаются
+	// друг на друга в любом порядке), но полей/методов у записи пока нет.
+	Forward    bool
 	FieldNames []string
 	FieldTypes []ir.Type
 	// FieldDocs - doc-комментарий соответствующего поля (тот же индекс, что

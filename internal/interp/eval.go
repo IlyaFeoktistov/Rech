@@ -191,6 +191,16 @@ func (in *Interp) evalExpr(e ir.Expr, env *Env, cc *callCtx) (Value, error) {
 	case *ir.NullCoalesceExpr:
 		return in.evalNullCoalesceExpr(e, env, cc)
 
+	case *ir.NullBindExpr:
+		return in.evalNullBindExpr(e, env, cc)
+
+	case *ir.NullBoundRef:
+		v, ok := env.get(nullBoundName(e.ID))
+		if !ok {
+			return Value{}, fmt.Errorf("внутренняя ошибка: значение цепочки %d не вычислено", e.ID)
+		}
+		return v, nil
+
 	case *ir.ListIndexExpr:
 		return in.evalListIndexExpr(e, env, cc)
 

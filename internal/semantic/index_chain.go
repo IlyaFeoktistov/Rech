@@ -7,15 +7,18 @@ import (
 
 // analyzeIndexChain - "л[i][j]", где "л[i]" - "?Коллекция" (безопасная
 // индексация списка/словаря): Ничто протекает по цепочке - результат
-// "л[i] != Ничто ? л[i][j] : Ничто", тип - "?T". "л[i]" вычисляется
-// дважды, поэтому внутренняя часть цепочки обязана быть без побочных
-// эффектов (имена, литералы, поля, индексы, арифметика).
+// "л[i] != Ничто ? л[i][j] : Ничто", тип - "?T". Без побочных эффектов
+// "л[i]" просто повторяется; иначе вычисляется один раз (ir.NullBindExpr).
 func analyzeIndexChain(sc *ctx, e *ast.IndexExpr, inner ir.Expr) (ir.Expr, error) {
-	if !sideEffectFree(e.Receiver) {
-		return nil, errAtLine(e.Line, CodeSemanticOther, "цепочка индексов \"[i][j]\" вычисляет внутреннюю часть дважды - в ней не должно быть вызовов: вынесите её в переменную")
-	}
 	innerType := ir.TypeOf(inner)
-	unwrapped := &ir.NullUnwrapExpr{Value: inner, Type: nullableInner(sc, innerType), Line: e.Line}
+	var bind *ir.NullBindExpr
+	ref := inner
+	if !sideEffectFree(e.Receiver) {
+		sc.a.nullBindCounter++
+		bind = &ir.NullBindExpr{ID: sc.a.nullBindCounter, Value: inner, Line: e.Line}
+		ref = &ir.NullBoundRef{ID: bind.ID, Type: innerType}
+	}
+	unwrapped := &ir.NullUnwrapExpr{Value: ref, Type: nullableInner(sc, innerType), Line: e.Line}
 	then, err := analyzeIndexOn(sc, e, unwrapped, true)
 	if err != nil {
 		return nil, err
@@ -28,8 +31,13 @@ func analyzeIndexChain(sc *ctx, e *ast.IndexExpr, inner ir.Expr) (ir.Expr, error
 		}
 		then = &ir.NullWrapExpr{Value: then, Type: resultType, Line: e.Line}
 	}
-	cond := &ir.NullCheckExpr{Value: inner, IsNot: true, Line: e.Line}
-	return &ir.TernaryExpr{Cond: cond, Then: then, Else: &ir.NullLiteral{Type: resultType, Line: e.Line}, Type: resultType}, nil
+	cond := &ir.NullCheckExpr{Value: ref, IsNot: true, Line: e.Line}
+	var result ir.Expr = &ir.TernaryExpr{Cond: cond, Then: then, Else: &ir.NullLiteral{Type: resultType, Line: e.Line}, Type: resultType}
+	if bind != nil {
+		bind.Body, bind.Type = result, resultType
+		result = bind
+	}
+	return result, nil
 }
 
 // sideEffectFree - вычисление e ничего не меняет: его можно повторить.

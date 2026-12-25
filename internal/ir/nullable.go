@@ -86,3 +86,24 @@ type NullableInstantiation struct {
 	Name  string // "?Целое" - он же Type.Entity
 	Inner Type
 }
+
+// NullBindExpr - Value вычисляется один раз и доступен внутри Body как
+// NullBoundRef с тем же ID (цепочка индексов "м[f()][0]": проверка на
+// Ничто и доступ к элементу используют одно значение м[f()]).
+type NullBindExpr struct {
+	ID    int
+	Value Expr
+	Body  Expr
+	Type  Type
+	Line  int
+}
+
+func (*NullBindExpr) expr() {}
+
+// NullBoundRef - значение NullBindExpr с тем же ID; Type - тип его Value.
+type NullBoundRef struct {
+	ID   int
+	Type Type
+}
+
+func (*NullBoundRef) expr() {}
