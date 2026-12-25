@@ -95,7 +95,7 @@ func (in *Interp) dbBeginTransaction(db *sql.DB, callback Value, dbg *dbgThread)
 // dbBeginTransaction.
 func (in *Interp) dbBeginNestedTransaction(parent *dbTxState, callback Value, dbg *dbgThread) (Value, error) {
 	if !parent.alive() {
-		panicRuntimeAs(rtmsg.PanicInvalidState, "%s", rtmsg.DBTxResolved)
+		panicRuntimeAs(rtmsg.PanicInvalidState, "%s", rtmsg.DBTxResolved("вложенная"))
 	}
 	depth := parent.depth + 1
 	state := &dbTxState{tx: parent.tx, db: parent.db, parent: parent, depth: depth, savepoint: fmt.Sprintf("rech_sp_%d", depth)}
@@ -210,6 +210,9 @@ func (in *Interp) evalTransactionMethod(obj *entityObj, e *ir.MethodCallExpr, en
 		args[i] = v
 	}
 	state := obj.dbTx
+	if e.Method != "вложенная" && !state.alive() {
+		panicRuntimeAs(rtmsg.PanicInvalidState, "%s", rtmsg.DBTxResolved(e.Method))
+	}
 	switch e.Method {
 	case "запросить":
 		return in.dbTxQuery(state, args[0].S, reflectListElems(args[1])), nil

@@ -213,18 +213,28 @@ static void rech_tx_release_conn(%[1]s *tx) {
 }
 
 static %[2]s *%[3]s(%[1]s *this_, const char *sql, %[4]s *params) {
+    if (!rech_tx_alive(this_)) {
+        rech_panic_state("%[7]s");
+    }
     return rech_db_query(this_->conn_db, sql, params);
 }
 
 static long long %[5]s(%[1]s *this_, const char *sql, %[4]s *params) {
+    if (!rech_tx_alive(this_)) {
+        rech_panic_state("%[8]s");
+    }
     return rech_db_exec(this_->conn_db, sql, params);
 }
 
 static void %[6]s(%[1]s *this_) {
+    if (!rech_tx_alive(this_)) {
+        rech_panic_state("%[9]s");
+    }
     rech_tx_finish(this_, false);
 }
 
-`, txC, resultListC, zaprosit, paramsListC, vypolnit, otkatit)
+`, txC, resultListC, zaprosit, paramsListC, vypolnit, otkatit,
+		escapeCString(rtmsg.DBTxResolved("запросить")), escapeCString(rtmsg.DBTxResolved("выполнить")), escapeCString(rtmsg.DBTxResolved("откатить")))
 
 	fmt.Fprintf(&sb, `static void rech_tx_run(%[3]s *tx, %[2]s callback) {
     %[4]s frame = {0};
@@ -267,7 +277,7 @@ static void %[8]s(%[3]s *this_, %[2]s callback) {
 }
 
 `, dbRunTransactionFunc, callableC, txC, catchFrameType, catchTopVar, throwFunc,
-		thrownTypeNameExpr("exc"), vlozhennaya, escapeCString(rtmsg.DBTxResolved))
+		thrownTypeNameExpr("exc"), vlozhennaya, escapeCString(rtmsg.DBTxResolved("вложенная")))
 
 	return sb.String()
 }
