@@ -41,7 +41,10 @@ func (a *Analyzer) applyInheritance(entities map[string]entitySig, methods map[s
 	if ent.BaseName != "" {
 		baseSig, ok := entities[ent.BaseName]
 		if !ok {
-			return entitySig{}, nil, nil, errAtLine(ent.Line, CodeNameResolution, "сущность %q наследует %q - базовая сущность не объявлена (или объявлена позже в файле)", ent.Name, ent.BaseName)
+			return entitySig{}, nil, nil, errAtLine(ent.Line, CodeNameResolution, "сущность %q наследует %q - базовая сущность не объявлена", ent.Name, ent.BaseName)
+		}
+		if baseSig.Forward {
+			return entitySig{}, nil, nil, errAtLine(ent.Line, CodeNameResolution, "сущность %q наследует %q - базовая сущность должна быть объявлена выше в файле", ent.Name, ent.BaseName)
 		}
 		if baseSig.IsStruct {
 			return entitySig{}, nil, nil, errAtLine(ent.Line, CodeInheritance, "сущность %q не может наследовать %q - структура не участвует в наследовании (ограничено ссылочными типами)", ent.Name, ent.BaseName)

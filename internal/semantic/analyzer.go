@@ -12,6 +12,7 @@ import (
 	"github.com/IlyaFeoktistov/Rech/internal/dbscheme"
 	"github.com/IlyaFeoktistov/Rech/internal/diagnostics"
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
+	"github.com/IlyaFeoktistov/Rech/internal/typename"
 )
 
 // Analyzer инкапсулирует состояние семантического анализа.
@@ -393,6 +394,14 @@ func (a *Analyzer) collectEntities(prog *ast.Program) error {
 		}
 		entities[extEnt.Alias] = entitySig{IsExternOpaque: true}
 	}
+	// Предварительные записи: тип поля может быть сущностью, объявленной
+	// ниже по файлу, в том числе взаимно ("Узел" с полем "?Лист" и "Лист" с
+	// полем "?Узел").
+	for _, ent := range prog.Entities {
+		if _, exists := entities[ent.Name]; !exists {
+			entities[ent.Name] = entitySig{Forward: true, IsStruct: ent.IsStruct}
+		}
+	}
 	for _, ent := range prog.Entities {
 		currentFile = ent.File
 		if err := a.collectOneEntity(entities, methods, aliases, aliasState, enums, ent); err != nil {
@@ -405,7 +414,7 @@ func (a *Analyzer) collectEntities(prog *ast.Program) error {
 			// "Только если ещё не зарегистрирована" - для ошибки "уже
 			// объявлена" запись под этим именем принадлежит РАНЕЕ
 			// обработанной, настоящей сущности - затирать её нельзя.
-			if _, exists := entities[ent.Name]; !exists {
+			if existing, exists := entities[ent.Name]; !exists || existing.Forward {
 				entities[ent.Name] = entitySig{Poisoned: true}
 			}
 			if _, exists := methods[ent.Name]; !exists {
@@ -439,7 +448,7 @@ func (a *Analyzer) collectOneEntity(entities map[string]entitySig, methods map[s
 	if builtins.ReservedEntityNames[ent.Name] && !builtins.ShadowableEntityNames[ent.Name] {
 		return errNoPos(CodeEntityDecl, "сущность %q - зарезервированное имя встроенной сущности, нельзя объявить свою сущность с этим именем", ent.Name)
 	}
-	if _, exists := entities[ent.Name]; exists {
+	if existing, exists := entities[ent.Name]; exists && !existing.Forward {
 		return errNoPos(CodeDuplicateDecl, "сущность %q объявлена более одного раза", ent.Name)
 	}
 	if other, exists := aliases[ent.Name]; exists {
@@ -470,6 +479,12 @@ func (a *Analyzer) collectOneEntity(entities map[string]entitySig, methods map[s
 	for _, f := range ent.Fields {
 		if sig.fieldIndex(f.Name) != -1 || sig.staticFieldIndex(f.Name) != -1 || sig.constIndex(f.Name) != -1 {
 			return errNoPos(CodeDuplicateDecl, "сущность %q: поле %q объявлено более одного раза", ent.Name, f.Name)
+		}
+		if dep := forwardStructByValue(entities, f.Type); dep == ent.Name {
+			return errNoPos(CodeEntityDecl, "структура %q: поле %q хранит саму структуру по значению - размер бесконечен", ent.Name, f.Name).
+				WithHint("храните ссылку: объявите %q сущностью или используйте Список<%s>", ent.Name, ent.Name)
+		} else if dep != "" {
+			return errNoPos(CodeEntityDecl, "сущность %q: поле %q - структура %q хранится по значению и должна быть объявлена выше в файле", ent.Name, f.Name, dep)
 		}
 		typ, err := resolveTypeName(entities, methods, aliases, a.interfaces, enums, f.Type)
 		if err != nil {
@@ -1695,4 +1710,24 @@ func (a *Analyzer) flow(body []ir.Stmt) (err error, unreachable []int, fallsThro
 		return nil, unreachable, false
 	}
 	return err, unreachable, fallsThrough
+}
+
+// forwardStructByValue - структура, ещё не собранная (объявлена ниже или это
+// сама собираемая), которую тип поля typeName хранит по значению: сама,
+// "?Структура" или массив "Структура[N]". Ссылки вперёд допустимы только
+// через ссылочные типы (сущность, коллекция): структура по значению должна
+// быть объявлена раньше, поэтому цикл структур по значению невозможен.
+func forwardStructByValue(entities map[string]entitySig, typeName string) string {
+	name := strings.TrimPrefix(typeName, "?")
+	for {
+		elem, _, ok := typename.OuterDim(name)
+		if !ok {
+			break
+		}
+		name = elem
+	}
+	if sig, ok := entities[name]; ok && sig.Forward && sig.IsStruct {
+		return name
+	}
+	return ""
 }
