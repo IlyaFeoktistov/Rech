@@ -126,6 +126,9 @@ type Analyzer struct {
 	// счётчик - иначе cbackend/interp завели бы два независимых способа
 	// нумерации одних и тех же лямбд).
 	lambdaCounter int
+	// nullBindCounter - следующий ID для ir.NullBindExpr (уникален на
+	// программу).
+	nullBindCounter int
 
 	// nextStaticVarID - следующий уникальный номер для "статическая
 	// переменная" (ir.VarDecl.StaticID) - общий на весь Analyze счётчик,

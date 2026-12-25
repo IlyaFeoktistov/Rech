@@ -1,6 +1,7 @@
 package interp
 
 import (
+	"fmt"
 	"github.com/IlyaFeoktistov/Rech/internal/ir"
 	"github.com/IlyaFeoktistov/Rech/internal/rtmsg"
 )
@@ -79,4 +80,22 @@ func (in *Interp) evalNullCoalesceExpr(e *ir.NullCoalesceExpr, env *Env, cc *cal
 		return *left.Nullable, nil
 	}
 	return in.evalExpr(e.Right, env, cc)
+}
+
+// nullBoundName - имя значения ir.NullBindExpr в окружении: "#" не бывает в
+// именах программы, совпасть с переменной оно не может.
+func nullBoundName(id int) string {
+	return fmt.Sprintf("#nb%d", id)
+}
+
+// evalNullBindExpr - Value вычисляется один раз, Body видит его через
+// ir.NullBoundRef.
+func (in *Interp) evalNullBindExpr(e *ir.NullBindExpr, env *Env, cc *callCtx) (Value, error) {
+	v, err := in.evalExpr(e.Value, env, cc)
+	if err != nil {
+		return Value{}, err
+	}
+	inner := newEnv(env)
+	inner.declare(nullBoundName(e.ID), v)
+	return in.evalExpr(e.Body, inner, cc)
 }
