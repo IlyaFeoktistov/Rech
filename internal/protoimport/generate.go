@@ -49,7 +49,6 @@ type generatedField struct {
 	name     string
 	rechType string
 	number   int64
-	enumRef  string // непусто, если поле - ссылка на enum (комментарий "исходный тип - enum X")
 }
 
 type generatedMessage struct {
@@ -102,18 +101,11 @@ func buildAndGenerate(files []*file) (string, error) {
 				if f.mapKeyType != "" {
 					return fmt.Errorf("%s:%d: поле %q - \"map<%s, %s>\" не поддержан этим импортёром (см. package doc generate.go)", sourceFile, f.line, f.name, f.mapKeyType, f.mapValType)
 				}
-				rechType, kind, _, err := reg.resolveFieldType(f.rawType, chain)
+				rechType, _, _, err := reg.resolveFieldType(f.rawType, chain)
 				if err != nil {
 					return fmt.Errorf("%s:%d: поле %q: %w", sourceFile, f.line, f.name, err)
 				}
-				gf := generatedField{name: f.name, number: f.number}
-				switch kind {
-				case refEnum:
-					gf.rechType = "Целое"
-					gf.enumRef = rechType
-				default:
-					gf.rechType = rechType
-				}
+				gf := generatedField{name: f.name, number: f.number, rechType: rechType}
 				if f.repeated {
 					gf.rechType = "Список<" + gf.rechType + ">"
 				}
@@ -150,7 +142,7 @@ func buildAndGenerate(files []*file) (string, error) {
 
 func renderRech(enums []generatedEnum, messages []generatedMessage, rpcs []generatedRPC, usesUnaryRPC bool) string {
 	var sb strings.Builder
-	sb.WriteString("/** Сгенерировано \"rech proto\" из .proto-контракта - не редактировать вручную,\nперегенерировать при изменении контракта. См. docs/SPEC.md, раздел про PROTOBUF. */\n\n")
+	sb.WriteString("// Сгенерировано \"rech proto\" из .proto-контракта - не редактировать вручную,\n// перегенерировать при изменении контракта.\n\n")
 
 	for _, e := range enums {
 		fmt.Fprintf(&sb, "// исходный enum \"%s\"\n", e.protoName)
@@ -170,11 +162,7 @@ func renderRech(enums []generatedEnum, messages []generatedMessage, rpcs []gener
 		fmt.Fprintf(&sb, "структура %s\n{\n", m.rechName)
 		sb.WriteString("    имеет:\n")
 		for _, f := range m.fields {
-			comment := ""
-			if f.enumRef != "" {
-				comment = fmt.Sprintf(" // enum %s (перечисление объявлено выше, поле хранит целочисленное значение)", f.enumRef)
-			}
-			fmt.Fprintf(&sb, "        %s %s `protobuf:%d`%s\n", f.rechType, f.name, f.number, comment)
+			fmt.Fprintf(&sb, "        %s %s `protobuf:%d`\n", f.rechType, f.name, f.number)
 		}
 		sb.WriteString("}\n\n")
 	}
