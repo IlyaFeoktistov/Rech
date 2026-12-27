@@ -40,6 +40,7 @@ theme:
     - content.code.copy
 
 nav:
+  - ← rechlang.ru: https://rechlang.ru/
   - Главная: index.md
   - Руководство: MANUAL.md
   - Спецификация: SPEC.md
@@ -69,6 +70,8 @@ markdown_extensions:
 # лежит в своём каталоге (0.3/, 0.4/, latest -> последняя) - из её
 # последнего патч-релиза; список - /docs/versions.json в формате mike.
 extra:
+  # логотип и название в шапке ведут на сайт, а не на главную доков
+  homepage: https://rechlang.ru/
   version:
     provider: mike
     default: latest
