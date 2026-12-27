@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block outdated %}
+  Это документация не последней версии Rech.
+  <a href="{{ '../' ~ base_url }}">
+    <strong>Перейти к актуальной.</strong>
+  </a>
+{% endblock %}

@@ -2,12 +2,9 @@ site_name: Rech (Речь)
 site_description: Русский язык программирования - руководство и спецификация
 docs_dir: docs
 site_dir: site
-# Плоские "MANUAL.html" вместо "MANUAL/index.html" (MkDocs-дефолт) - сайт
-# не публикуется (см. README.md, "mkdocs build" - только локальная сборка,
-# /site в .gitignore), а локальный просмотр без HTTP-сервера (двойной
-# клик/переход по UNC-пути) не подхватывает index.html внутри папки сам -
-# показывает листинг директории, требуя лишний клик. Плоские файлы решают
-# это ценой "красивых" URL (были бы значимы только при реальном хостинге).
+# Плоские "MANUAL.html" вместо "MANUAL/index.html": локальный просмотр без
+# HTTP-сервера (двойной клик по файлу) не подхватывает index.html внутри
+# папки сам.
 use_directory_urls: false
 # ROADMAP.md/GRAMMAR_DRAFT.md/MORPHOLOGY_DESIGN.md - внутренние документы
 # (история разработки компилятора, черновик ещё не реализованного
@@ -21,6 +18,8 @@ exclude_docs: |
 theme:
   name: material
   language: ru
+  # overrides/main.html - плашка на страницах не последней версии
+  custom_dir: overrides
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
@@ -65,3 +64,12 @@ markdown_extensions:
   - admonition
   - pymdownx.highlight
   - pymdownx.superfences
+
+# Переключатель версий в шапке. На rechlang.ru/docs/ каждая минорная
+# версия лежит в своём каталоге (0.3/, dev/, latest -> последний релиз),
+# список - /docs/versions.json в формате mike; собирает deploy-скрипт.
+extra:
+  version:
+    provider: mike
+    default: latest
+    alias: true
