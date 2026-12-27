@@ -1,7 +1,8 @@
 // jpegHelpers - "jpeg_декодировать_файл(Строка): ДекодированноеИзображение"/
 // "jpeg_кодировать_файл(Строка, Целое, Целое, Список<Байт>, Целое)" -
 // биндинг к libjpeg (<jpeglib.h>) через её стандартный файловый API
-// (jpeg_stdio_src/jpeg_stdio_dest, из example.c самой библиотеки) - -ljpeg
+// (jpeg_stdio_src/jpeg_stdio_dest, из example.c самой библиотеки; файл
+// открывает rech_image_fopen из PNGHelpers) - -ljpeg
 // добавляется по маркеру "#include <jpeglib.h>" (internal/toolchain/cc.go).
 //
 // В отличие от pngHelpers (упрощённый API libpng сам решает setjmp/error-
@@ -38,7 +39,7 @@ static void rech_jpeg_error_exit(j_common_ptr cinfo) {
 }
 
 static %[1]s rech_jpeg_decode_file(const char *path) {
-    FILE *f = fopen(path, "rb");
+    FILE *f = rech_image_fopen(path, "rb", L"rb");
     if (f == NULL) {
         rech_error_as(RECH_ERR_FILE, "%[6]s");
     }
@@ -92,7 +93,7 @@ static %[1]s rech_jpeg_decode_file(const char *path) {
 }
 
 static void rech_jpeg_encode_file(const char *path, long long width, long long height, %[5]s *pixels, long long quality) {
-    FILE *f = fopen(path, "wb");
+    FILE *f = rech_image_fopen(path, "wb", L"wb");
     if (f == NULL) {
         rech_error_as(RECH_ERR_FILE, "%[8]s");
     }

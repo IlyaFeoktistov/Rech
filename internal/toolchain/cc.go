@@ -124,14 +124,19 @@ const windowsGUIFlag = "-mwindows"
 
 // ccArgs - аргументы компилятора C для runCC (goos - целевая ОС).
 func ccArgs(b compiler.CBuild, cPath, out string, defaultLink []string, goos string, info ccInfo) []string {
-	depsInclude, depsLib := bundledDepsFlags()
+	depsDir := bundledDepsDir()
+	depsInclude, depsLib := bundledDepsFlagsIn(depsDir)
 	args := append(depsInclude, cFlags(b, info)...)
-	args = append(args, cPath, "-o", out)
+	args = append(args, cPath)
+	if stubSource(b, depsDir, defaultLink) != "" {
+		args = append(args, bundledStubPath(cPath))
+	}
+	args = append(args, "-o", out)
 	args = append(args, depsLib...)
 	if b.LinkFlagsSet {
 		args = append(args, b.LinkFlags...)
 	} else {
-		args = append(args, defaultLink...)
+		args = append(args, withBundledLinkDeps(depsDir, defaultLink)...)
 		if b.Release && info.family != "" {
 			args = append(args, releaseLinkFlags(goos)...)
 		}
@@ -141,7 +146,28 @@ func ccArgs(b compiler.CBuild, cPath, out string, defaultLink []string, goos str
 	if b.Windowed && goos == "windows" {
 		args = append(args, windowsGUIFlag)
 	}
+	// MinGW gcc: библиотеки, которые драйвер добавляет сам после всех
+	// флагов (libwinpthread, libgcc и системные import-библиотеки), ищутся
+	// только статическими - exe не требует libwinpthread-1.dll из
+	// поставки gcc. Флаги -l программы и проекта стоят раньше и могут
+	// ссылаться на DLL.
+	if goos == "windows" && info.family == "gcc" {
+		args = append(args, windowsStaticRuntimeFlag)
+	}
 	return args
+}
+
+// windowsStaticRuntimeFlag - см. ccArgs.
+const windowsStaticRuntimeFlag = "-Wl,-Bstatic"
+
+// stubSource - заглушки библиотек комплекта для встроенных флагов
+// линковки defaultLink (bundledStubSource); флаги_линковки проекта
+// заглушек не получают.
+func stubSource(b compiler.CBuild, depsDir string, defaultLink []string) string {
+	if b.LinkFlagsSet {
+		return ""
+	}
+	return bundledStubSource(depsDir, defaultLink)
 }
 
 // runCC запускает компилятор C: "<флаги C> <cPath> -o <out> <флаги
@@ -159,6 +185,13 @@ func runCC(b compiler.CBuild, cPath, out string, defaultLink []string, cacheSrc 
 		return err
 	}
 	args := ccArgs(b, cPath, out, defaultLink, runtime.GOOS, info)
+	if stub := stubSource(b, bundledDepsDir(), defaultLink); stub != "" {
+		stubPath := bundledStubPath(cPath)
+		if err := os.WriteFile(stubPath, []byte(stub), 0o644); err != nil {
+			return fmt.Errorf("не удалось записать %q: %w", stubPath, err)
+		}
+		defer os.Remove(stubPath)
+	}
 	cacheDir, cacheKey := "", ""
 	if cacheSrc != nil {
 		if cacheDir = buildCacheDir(); cacheDir != "" {

@@ -130,11 +130,13 @@ run ./cmd/rech ...` без установки вовсе - тоже можно, 
 - Fedora - `dnf install gc-devel`.
 - macOS (Homebrew) - `brew install bdw-gc`.
 - **Windows** - ставить отдельно не нужно: `rech-setup.exe` несёт готовые
-  MinGW-сборки Boehm GC и OpenSSL (каталог `deps` рядом с `rech.exe`,
-  `installer/windows/fetch_deps.sh`), `rech` подключает их сам. Нужен
+  статические MinGW-сборки Boehm GC, OpenSSL, SQLite, libpq (PostgreSQL),
+  nghttp2, zlib, libpng и libjpeg-turbo (каталог `deps` рядом с `rech.exe`,
+  `installer/windows/fetch_deps.sh`, лицензии - в `deps/licenses`), `rech`
+  подключает их сам, и собранная программа не требует их DLL. Нужен
   только C-компилятор: `winget install BrechtSanders.WinLibs.POSIX.UCRT`.
-  HTTPS на Windows проверяет сертификаты средствами самой Windows, как
-  браузер.
+  Вне комплекта только клиент MySQL (`vcpkg install libmysql`). HTTPS на
+  Windows проверяет сертификаты средствами самой Windows, как браузер.
 
 Установка клиентских библиотек БД по ОС/пакетному менеджеру (нужны только
 их `-dev`-пакеты - именно они дают линковщику `-lsqlite3`/`-lpq`/
@@ -146,6 +148,8 @@ run ./cmd/rech ...` без установки вовсе - тоже можно, 
 - Fedora - `dnf install sqlite-devel libpq-devel mysql-devel` (или
   `community-mysql-devel`/`mariadb-connector-c-devel` - см. свой репозиторий).
 - macOS (Homebrew) - `brew install sqlite postgresql mysql-client`.
+- Windows - SQLite и libpq входят в комплект `rech-setup.exe`; клиент MySQL -
+  `vcpkg install libmysql`.
 
 Установка OpenSSL/nghttp2/libpng/libjpeg по ОС/пакетному менеджеру (тоже
 нужны `-dev`-пакеты, не только рантайм-библиотеки):
@@ -155,10 +159,7 @@ run ./cmd/rech ...` без установки вовсе - тоже можно, 
 - macOS (Homebrew) - `brew install openssl@3 nghttp2 libpng jpeg` (голое
   "openssl" - больше не formula в современном Homebrew, только версионные
   "openssl@3"/"openssl@1.1").
-- Windows с vcpkg - `vcpkg install openssl nghttp2 libpng libjpeg-turbo` (не
-  проверялось напрямую, тем же принципом, что и `bdwgc` выше).
-- Windows с MinGW-w64 через MSYS2 (не проверялось напрямую) -
-  `pacman -S mingw-w64-x86_64-openssl mingw-w64-x86_64-libnghttp2 mingw-w64-x86_64-libpng mingw-w64-x86_64-libjpeg-turbo`.
+- Windows - входят в комплект `rech-setup.exe` (см. Boehm GC выше).
 
 ## Сборка и запуск
 

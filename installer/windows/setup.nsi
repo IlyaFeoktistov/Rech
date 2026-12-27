@@ -14,10 +14,10 @@
 ; rech0.4: шим %LOCALAPPDATA%\Rech\shims\rech<X.Y>.cmd запускает rech.exe
 ; своей линейки (копия exe не годится - rech ищет deps рядом с собой).
 ; Каталог shims всегда в PATH, пока в нём есть хоть один шим.
-; Не устанавливает C-компилятор/внешние библиотеки сам (Rech транспилирует
-; в C и требует их для финальной сборки, см. README.md, "Зависимости для
-; сборки") - только проверяет наличие и предупреждает, если чего-то не
-; нашлось, установка не прерывается ни при каких предупреждениях.
+; C-компилятор не устанавливает (Rech транспилирует в C и собирает
+; программы системным компилятором, см. README.md, "Зависимости для
+; сборки") - только проверяет его наличие и предупреждает; установка не
+; прерывается ни при каких предупреждениях.
 ;
 ; Собрать: положить rech.exe (go build -o rech.exe ./cmd/rech, GOOS=windows)
 ; рядом с этим файлом, затем "makensis setup.nsi" - см. build.ps1.
@@ -26,30 +26,19 @@
 ; изменяется вовсе - иначе записался бы обрезанным; установщик просит
 ; добавить каталог вручную.
 ;
-; Boehm GC и OpenSSL идут в комплекте (deps рядом с rech.exe, fetch_deps.sh).
-; Проверка остальных внешних библиотек (nghttp2/libpng/libjpeg/клиентов БД) - тем же принципом probe-компиляции/линковки, что и
-; installer/unix/install.sh: крошечный probe.c компилируется и линкуется
-; уже найденным компилятором ($CCTOOL) с нужным заголовком (если он у
-; библиотеки настоящий, как у OpenSSL/nghttp2/PNG/JPEG - см. package doc
-; internal/backend/cbackend) и "-l<имя>" - неудача компиляции/линковки
-; значит библиотека отсутствует. В ОТЛИЧИЕ от Unix-версии, НЕ проверено
-; вручную на настоящем Windows (нет тестовой машины под рукой) - написано
-; по документированному
-; поведению NSIS/nsExec, тем же уровнем доверия, что и остальные
-; Windows-специфичные ветки этого компилятора, где нет возможности
-; проверить их здесь и сейчас.
+; Статические библиотеки идут в комплекте (deps рядом с rech.exe, состав -
+; в fetch_deps.sh): Boehm GC, OpenSSL, SQLite, libpq, nghttp2, zlib, libpng,
+; libjpeg-turbo. Вне комплекта только клиент MySQL - его наличие проверяется
+; пробной линковкой найденным компилятором ($CCTOOL), как в
+; installer/unix/install.sh; если не нашёлся - короткое сообщение, как его
+; поставить.
 
 !include "LogicLib.nsh"
 
-; Name/OutFile/Unicode/SetCompressor - header-уровневые директивы NSIS,
-; обязаны идти ДО любых Var/Function/Section (иначе makensis падает
-; "Can't change target architecture after data already got compressed or
-; header already changed!" - живой найденный баг при первой сборке этого
-; файла: раньше Var/Function-блоки ниже (StrContains) шли ДО этого блока,
-; и это НЕ ломалось - именно НОВЫЕ Function-блоки в этой правке (ProbeLib/
-; ProbeLibTwoHeaders) - и только вместе с уже присутствовавшим Var - сами
-; по себе заставляют makensis зафиксировать stub раньше, чем "Unicode
-; true"/"SetCompressor" успевают сработать).
+; Name/OutFile/Unicode/SetCompressor - директивы заголовка NSIS, идут до
+; любых Var/Function/Section: иначе makensis фиксирует заголовок раньше и
+; падает с "Can't change target architecture after data already got
+; compressed or header already changed!".
 !ifndef RECH_LINE
     !error "не задан RECH_LINE (makensis -DRECH_LINE=X.Y) - собирать через build.sh"
 !endif
@@ -74,11 +63,9 @@ UninstPage instfiles
 !define WM_WININICHANGE 0x001A
 !define HWND_BROADCAST 0xFFFF
 
-Var CCTOOL       ; имя сработавшего компилятора (cc/gcc/clang) или "" - не найден
-Var PROBE_HEADERS ; список заголовков через пробел для очередной пробы, "" - без заголовка
-Var PROBE_LIBFLAGS ; флаги линковщика очередной пробы, например "-lgc"
-Var PROBE_RESULT ; "1" - найдена, "0" - не найдена, заполняется ProbeLib
-Var MISSING_HINTS ; накопленный текст предупреждений о ненайденных библиотеках
+Var CCTOOL         ; имя сработавшего компилятора (cc/gcc/clang) или "" - не найден
+Var PROBE_LIBFLAGS ; флаги линковщика очередной пробы, например "-lmysqlclient"
+Var PROBE_RESULT   ; "1" - найдена, "0" - не найдена, заполняется ProbeLib
 
 ; PathWithout - убирает из PATH сегменты, лежащие внутри каталога-префикса.
 ; Вход (стек): PATH, затем префикс с завершающим "\"; выход (стек): новый
@@ -147,49 +134,12 @@ FunctionEnd
     ${EndIf}
 !macroend
 
-; ProbeLib - пробует скомпилировать и слинковать "$PLUGINSDIR\rech_probe.c"
-; (пуст, кроме нужных #include из $PROBE_HEADERS и пустой "main") через
-; $CCTOOL с флагами $PROBE_LIBFLAGS - неудача (ненулевой код возврата
-; компилятора) значит недостающий заголовок ИЛИ саму библиотеку линковщик
-; не нашёл. Результат - $PROBE_RESULT ("1"/"0"). $PLUGINSDIR - временный
-; каталог самого NSIS-инсталлятора, очищается им же автоматически после
-; завершения установки - отдельной очистки за собой (в отличие от
-; install.sh, где это ручной "trap ... EXIT") не требуется, но probe.c/
-; probe.exe всё равно удаляются явно, чтобы не путаться при повторных
-; пробах внутри одной установки.
+; ProbeLib - компилирует и линкует "$PLUGINSDIR\rech_probe.c" (пустой
+; main) через $CCTOOL с флагами $PROBE_LIBFLAGS; ненулевой код возврата -
+; библиотеку линковщик не нашёл. Результат - $PROBE_RESULT ("1"/"0").
+; $PLUGINSDIR - временный каталог установщика, NSIS удаляет его сам.
 Function ProbeLib
     FileOpen $0 "$PLUGINSDIR\rech_probe.c" w
-    ${If} $PROBE_HEADERS != ""
-        FileWrite $0 "#include <$PROBE_HEADERS>$\r$\n"
-    ${EndIf}
-    FileWrite $0 "int main(void) { return 0; }$\r$\n"
-    FileClose $0
-
-    nsExec::ExecToStack '"$CCTOOL" "$PLUGINSDIR\rech_probe.c" $PROBE_LIBFLAGS -o "$PLUGINSDIR\rech_probe.exe"'
-    Pop $0
-
-    Delete "$PLUGINSDIR\rech_probe.c"
-    Delete "$PLUGINSDIR\rech_probe.exe"
-
-    ${If} $0 == "0"
-        StrCpy $PROBE_RESULT "1"
-    ${Else}
-        StrCpy $PROBE_RESULT "0"
-    ${EndIf}
-FunctionEnd
-
-; ProbeLibTwoHeaders - "#include" не поддерживает несколько заголовков через
-; пробел в одной строке (в отличие от install.sh, где "for h in $headers"
-; пишет одну строку "#include <...>" на каждый) - для jpeglib.h (нужен
-; "stdio.h" ДО себя, см. package doc internal/backend/cbackend/jpeg.go, тот
-; же порядок, что cbackend эмитирует в сгенерированном C) FileWrite вызван
-; дважды напрямую в самом месте пробы вместо ещё одного параметра ProbeLib -
-; единственный такой случай, заводить отдельный список ради одной пробы не
-; стоит.
-Function ProbeLibTwoHeaders
-    FileOpen $0 "$PLUGINSDIR\rech_probe.c" w
-    FileWrite $0 "#include <stdio.h>$\r$\n"
-    FileWrite $0 "#include <$PROBE_HEADERS>$\r$\n"
     FileWrite $0 "int main(void) { return 0; }$\r$\n"
     FileClose $0
 
@@ -216,8 +166,8 @@ Section "Install"
     SetOutPath "$INSTDIR"
     File "rech.exe"
     File "rech-file.ico"
-    ; Boehm GC и OpenSSL под MinGW (fetch_deps.sh) - rech находит их сам,
-    ; относительно rech.exe.
+    ; Статические библиотеки под MinGW (fetch_deps.sh) - rech находит их
+    ; сам, относительно rech.exe.
     RMDir /r "$INSTDIR\deps"
     SetOutPath "$INSTDIR\deps"
     File /r "deps\*.*"
@@ -277,15 +227,9 @@ Section "Install"
         MessageBox MB_OK|MB_ICONEXCLAMATION "Переменная PATH слишком длинная, установщик её не менял.$\r$\n$\r$\nДобавьте в PATH вручную:$\r$\n  $INSTDIR$\r$\n  ${SHIMS_DIR}$\r$\nи уберите оттуда другие каталоги %LOCALAPPDATA%\Rech\."
     ${EndIf}
 
-    ; Компилятор - тот же порядок поиска, что и internal/toolchain.CC (env
-    ; $CC не проверяется тут отдельно - установщик работает от имени
-    ; пользователя ДО того, как тот запустит rech, переменная $CC - его
-    ; личный выбор на будущее, не влияет на probe здесь): cc, затем gcc,
-    ; затем clang. $CCTOOL несёт имя сработавшего - используется ДАЛЬШЕ
-    ; для проб всех остальных библиотек, "" - ни один не найден, все пробы
-    ; библиотек ниже тогда пропускаются целиком (без компилятора проверить
-    ; линковку нечем, тот же принцип, что "if [ -n "$CC_BIN" ]" в
-    ; install.sh).
+    ; Компилятор ищется в том же порядке, что internal/toolchain.CC: cc,
+    ; затем gcc, затем clang ($CC здесь не учитывается). Без компилятора
+    ; проверить линковку библиотек нечем - проба MySQL пропускается.
     StrCpy $CCTOOL "cc"
     nsExec::ExecToStack 'where $CCTOOL'
     Pop $2
@@ -301,64 +245,15 @@ Section "Install"
     ${EndIf}
     ${If} $2 != "0"
         StrCpy $CCTOOL ""
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Не найден C-компилятор (cc/gcc/clang) в PATH.$\r$\n$\r$\nRech транспилирует программы в C и требует системный компилятор для финальной сборки (rech build/rech run). Установите MinGW-w64, например:$\r$\n  winget install BrechtSanders.WinLibs.POSIX.UCRT$\r$\nи добавьте его bin-каталог в PATH."
+        MessageBox MB_OK|MB_ICONINFORMATION "Rech установлен. Для сборки программ нужен C-компилятор (cc, gcc или clang) в PATH, например MinGW-w64:$\r$\n  winget install BrechtSanders.WinLibs.POSIX.UCRT"
     ${EndIf}
 
+    ; Клиент MySQL - единственная библиотека вне комплекта (deps).
     ${If} $CCTOOL != ""
-        StrCpy $MISSING_HINTS ""
-
-        ; Boehm GC и OpenSSL не проверяются - они в комплекте (deps).
-
-        ; Клиентские библиотеки БД - тем же принципом, что install.sh
-        ; (cbackend не включает их настоящие заголовки - internal/backend/
-        ; cbackend/db.go, - проба без #include, только линковка по имени).
-        StrCpy $PROBE_HEADERS ""
-        StrCpy $PROBE_LIBFLAGS "-lsqlite3"
-        Call ProbeLib
-        ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - SQLite ($\"БД$\" со схемой sqlite:): vcpkg install sqlite3"
-        ${EndIf}
-
-        StrCpy $PROBE_LIBFLAGS "-lpq"
-        Call ProbeLib
-        ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - PostgreSQL ($\"БД$\" со схемой postgres://): vcpkg install libpq (или libpq.lib из поставки PostgreSQL)"
-        ${EndIf}
-
         StrCpy $PROBE_LIBFLAGS "-lmysqlclient"
         Call ProbeLib
         ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - MySQL ($\"БД$\" со схемой mysql://): vcpkg install libmysql (или MySQL Connector/C)"
-        ${EndIf}
-
-        ; nghttp2/libpng/libjpeg - cbackend ДЕЙСТВИТЕЛЬНО включает
-        ; настоящие заголовки этих библиотек, проба честно #include их же
-        ; (тот же принцип, что новый блок install.sh).
-        StrCpy $PROBE_HEADERS "nghttp2/nghttp2.h"
-        StrCpy $PROBE_LIBFLAGS "-lnghttp2"
-        Call ProbeLib
-        ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - nghttp2 (HTTP/2- и gRPC-функции, $\"http2_*$\"/$\"grpc_*$\"/$\"слушать_grpcs$\"): vcpkg install nghttp2 (или MSYS2: pacman -S mingw-w64-x86_64-libnghttp2)"
-        ${EndIf}
-
-        StrCpy $PROBE_HEADERS "png.h"
-        StrCpy $PROBE_LIBFLAGS "-lpng"
-        Call ProbeLib
-        ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - libpng ($\"декодировать_изображение$\"/$\"закодировать_изображение$\" с ФорматИзображения.PNG): vcpkg install libpng"
-        ${EndIf}
-
-        ; jpeglib.h требует "stdio.h" ДО себя (FILE) - отдельная функция
-        ; (ProbeLibTwoHeaders), см. её package doc выше.
-        StrCpy $PROBE_HEADERS "jpeglib.h"
-        StrCpy $PROBE_LIBFLAGS "-ljpeg"
-        Call ProbeLibTwoHeaders
-        ${If} $PROBE_RESULT == "0"
-            StrCpy $MISSING_HINTS "$MISSING_HINTS$\r$\n  - libjpeg ($\"декодировать_изображение$\"/$\"закодировать_изображение$\" с ФорматИзображения.JPEG): vcpkg install libjpeg-turbo (или MSYS2: pacman -S mingw-w64-x86_64-libjpeg-turbo)"
-        ${EndIf}
-
-        ${If} $MISSING_HINTS != ""
-            MessageBox MB_OK|MB_ICONINFORMATION "Rech установлен, но не все ОПЦИОНАЛЬНЫЕ библиотеки для сборки Rech-программ найдены (нужны только программе, реально использующей соответствующую фичу):$\r$\n$MISSING_HINTS"
+            MessageBox MB_OK|MB_ICONINFORMATION "Rech установлен. Для работы с MySQL нужна библиотека libmysqlclient:$\r$\n  vcpkg install libmysql"
         ${EndIf}
     ${EndIf}
 SectionEnd

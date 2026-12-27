@@ -46,9 +46,10 @@ func buildCacheDir() string {
 }
 
 // buildCacheKey - ключ сборки: версия Rech, платформа, компилятор C (путь,
-// размер, время изменения), аргументы и содержимое C. Путь самого .c и
-// выходного файла (временный каталог, свой у каждой сборки) заменён
-// заглушкой и в аргументах, и в тексте (#line).
+// размер, время изменения), аргументы и содержимое C. Путь самого .c,
+// файла заглушек комплекта рядом с ним и выходного файла (временный
+// каталог, свой у каждой сборки) заменён меткой и в аргументах, и в
+// тексте (#line).
 func buildCacheKey(ccPath string, args []string, cPath, out string, src []byte) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%s/%s\x00%s\x00", version.Version, runtime.GOOS, runtime.GOARCH, ccPath)
@@ -61,6 +62,8 @@ func buildCacheKey(ccPath string, args []string, cPath, out string, src []byte) 
 			a = "<c>"
 		case out:
 			a = "<out>"
+		case bundledStubPath(cPath):
+			a = "<stub>"
 		}
 		fmt.Fprintf(h, "%s\x00", a)
 	}

@@ -34,7 +34,7 @@ echo "Building rech.exe (версия $VERSION)..."
     -ldflags "-X github.com/IlyaFeoktistov/Rech/internal/version.Version=$VERSION" \
     -o installer/windows/rech.exe ./cmd/rech)
 
-echo "Fetching bundled libraries (Boehm GC, OpenSSL)..."
+echo "Fetching bundled libraries (fetch_deps.sh)..."
 "$REPO_ROOT/installer/windows/fetch_deps.sh"
 echo "Building rech-setup.exe..."
 # Линейка X.Y - каталог установки %LOCALAPPDATA%\Rech\<X.Y>\bin (см. setup.nsi).
