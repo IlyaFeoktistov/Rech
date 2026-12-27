@@ -193,13 +193,18 @@ func TestRunOpaqueCallInvalidatesEstablishedSoStateCheckCatchesRevoke(t *testing
 }
 
 // TestRunStateCheckThrowsCatchableExceptionWhenNotEstablished - объект
+// прошёл через чужую функцию (состояние неизвестно при компиляции) и
 // реально не прошёл переход - рантайм-проверка бросает перехватываемое
 // "Исключение", а не аварийно завершает интерпретатор.
 func TestRunStateCheckThrowsCatchableExceptionWhenNotEstablished(t *testing.T) {
 	got := runSrc(t, typestateTestEntities+`
+функция посмотреть(п: Пользователь)
+{
+}
 функция главная
 {
     переменная п = новый Пользователь("Оля")
+    посмотреть(п)
     попытаться
     {
         вывести `+"`${"+`п.представиться(п)}\n`+"`"+`

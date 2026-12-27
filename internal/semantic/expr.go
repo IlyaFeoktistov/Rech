@@ -647,6 +647,9 @@ func analyzeMethodCallOn(sc *ctx, receiver ir.Expr, e *ast.MethodCallExpr) (ir.E
 			sc.thisEstablished = next
 		}
 	}
+	if r, ok := receiver.(*ir.Identifier); ok {
+		applyMethodStateBound(sc, r.Name, typ, sig)
+	}
 	// RevokesStates переносится и в сам IR (не только в established) -
 	// рантайм-хранилище ("state_flags") должно СНЯТЬ бит при реальном
 	// вызове метода-противоположности, даже если в его собственном теле нет
@@ -1007,6 +1010,9 @@ func checkCallArgs(sc *ctx, args []ast.Expr, sig funcSig, line int, callee, argL
 		if i < len(sig.ParamStates) && sig.ParamStates[i] != "" {
 			required := sig.ParamStates[i]
 			if !establishedStatesOf(sc, arg)[required] {
+				if bound, known := stateBoundOfArg(sc, arg); known && !bound[required] && i < len(args) {
+					return nil, errStateNotReachable(sc, args[i], sig.Params[i].Entity, required, bound, line)
+				}
 				arg = &ir.StateCheckExpr{Value: arg, Entity: sig.Params[i].Entity, State: required, Line: line}
 			}
 		}
@@ -1145,6 +1151,16 @@ func analyzeBinaryExpr(sc *ctx, e *ast.BinaryExpr) (ir.Expr, error) {
 	// обработаны раньше).
 	left = maybeUnwrapNarrowed(sc, left)
 	right = maybeUnwrapNarrowed(sc, right)
+	if (e.Op == "==" || e.Op == "!=") && (ir.TypeOf(left).Kind == ir.KindNullable || ir.TypeOf(right).Kind == ir.KindNullable) {
+		return analyzeNullableEquality(sc, e, left, right)
+	}
+	return analyzeBinaryOperands(sc, e, left, right)
+}
+
+// analyzeBinaryOperands - бинарный оператор e над уже вычисленными
+// операндами (не "??" и не "==/!=" с nullable-операндом).
+func analyzeBinaryOperands(sc *ctx, e *ast.BinaryExpr, left, right ir.Expr) (ir.Expr, error) {
+	var err error
 	if left, right, err = coerceNumericConstPair(left, right, e.Line); err != nil {
 		return nil, err
 	}

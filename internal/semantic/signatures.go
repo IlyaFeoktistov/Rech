@@ -99,6 +99,10 @@ type funcSig struct {
 	// отличие от GuaranteedThisStates). nil у методов без такого тега.
 	RevokesStates map[string]bool
 
+	// StateEffect - какие состояния тело метода может установить на
+	// "этот" (state_bound.go); нулевое значение - эффект неизвестен.
+	StateEffect stateEffect
+
 	// IsExtern - true у "внешняя функция" (шаг 7, FFI) - только у элементов
 	// funcs, никогда у methods (методов не бывает внешних). Нужен
 	// analyzeLaunchExpr ("запустить" не поддерживает внешние функции - нет

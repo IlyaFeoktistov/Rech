@@ -221,6 +221,22 @@ func (p *Parser) parseStatement() (ast.Stmt, error) {
 			}
 			return p.parseNaturalMethodCallContinuation(call)
 		}
+		if p.startsPreVerbNaturalCall() {
+			call, err := p.parsePreVerbNaturalCall()
+			if err != nil {
+				return nil, err
+			}
+			return p.parseNaturalCallContinuation(call)
+		}
+		return nil, errAt(p.cur().Line, p.cur().Col, CodeUnexpectedToken, "неожиданный токен %q в теле функции", p.cur().Value)
+	case lexer.KwWith, lexer.KwIn, lexer.KwFrom, lexer.KwOf:
+		if p.startsPreVerbNaturalCall() {
+			call, err := p.parsePreVerbNaturalCall()
+			if err != nil {
+				return nil, err
+			}
+			return p.parseNaturalCallContinuation(call)
+		}
 		return nil, errAt(p.cur().Line, p.cur().Col, CodeUnexpectedToken, "неожиданный токен %q в теле функции", p.cur().Value)
 	case lexer.KwThis:
 		if p.peekAt(1).Type == lexer.DOT {

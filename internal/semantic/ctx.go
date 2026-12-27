@@ -86,6 +86,12 @@ type ctx struct {
 	// отдельное поле, без стека (метод не бывает вложен в другой метод).
 	thisEstablished map[string]bool
 
+	// stateEscapes - переменные тела, значение которых может уйти в
+	// другое место (stateEscapingNames): у них нет границы состояний. nil -
+	// границы состояний в этом теле не ведутся вовсе (лямбда, значения
+	// уровня модуля).
+	stateEscapes map[string]bool
+
 	// resolvedConsts/resolvingConsts - вычисление константы уровня сущности
 	// (ключ "Сущность.Константа", см. resolveEntityConstant): resolvedConsts -
 	// кэш уже вычисленных значений (константа вычисляется РОВНО один раз на
@@ -281,6 +287,12 @@ func establishedStatesOf(sc *ctx, e ir.Expr) map[string]bool {
 // сбрасываем в nil только из-за того, что value как выражение (результат
 // вызова метода) сам по себе не отслеживаемая форма.
 func establishedForNewBinding(sc *ctx, name string, value ir.Expr) map[string]bool {
+	if n, ok := value.(*ir.NewExpr); ok {
+		if bound, known := newObjectStateBound(sc, n.Entity); known && sc.stateEscapes != nil && !sc.stateEscapes[name] {
+			return withStateBound(nil, bound)
+		}
+		return nil
+	}
 	if mc, ok := value.(*ir.MethodCallExpr); ok {
 		if recv, ok := mc.Receiver.(*ir.Identifier); ok && recv.Name == name {
 			return sc.getEstablished(name)

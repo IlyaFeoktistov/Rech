@@ -119,6 +119,14 @@ func checkLoopJumpDepth(sc *ctx, word string, depth, line int) error {
 }
 
 func analyzeStmt(sc *ctx, s ast.Stmt) (ir.Stmt, error) {
+	switch s.(type) {
+	case *ast.WhileStmt, *ast.ForStmt, *ast.ForEachStmt, *ast.CStyleForStmt:
+		// Тело и условие цикла выполняются многократно: граница состояний
+		// упомянутых в нём переменных не верна ни внутри, ни после цикла.
+		names := mentionedNames(s)
+		dropStateBounds(sc.established, names)
+		defer func() { dropStateBounds(sc.established, names) }()
+	}
 	switch s := s.(type) {
 	case *ast.PrintStmt:
 		value, err := analyzeExpr(sc, s.Value)
@@ -714,6 +722,10 @@ func analyzeStmt(sc *ctx, s ast.Stmt) (ir.Stmt, error) {
 		case *ir.Identifier:
 			next := cloneStates(sc.getEstablished(r.Name))
 			next[base] = true
+			if bound, ok := stateBoundOf(next); ok {
+				bound[base] = true
+				next = withStateBound(next, bound)
+			}
 			sc.setEstablished(r.Name, next)
 		case *ir.ThisExpr:
 			next := cloneStates(sc.thisEstablished)

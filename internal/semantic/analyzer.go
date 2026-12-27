@@ -35,9 +35,12 @@ type Analyzer struct {
 	// inference - вывод аргументов типа (generic_infer.go), общий для всех
 	// проходов анализа одной программы.
 	inference *genericInference
-	entities  map[string]entitySig
-	methods   map[string]map[string]funcSig
-	funcs     map[string]funcSig
+	// ctorStateEffects - имя сущности с явным конструктором -> какие
+	// состояния может установить его тело (state_bound.go).
+	ctorStateEffects map[string]stateEffect
+	entities         map[string]entitySig
+	methods          map[string]map[string]funcSig
+	funcs            map[string]funcSig
 	// funcOverloads - имя перегруженной свободной функции -> её сигнатуры
 	// (funcSig.MangledName у каждой уже заполнено) - пусто (nil-запись) для
 	// любого имени без перегрузки, funcs хранит его сигнатуру напрямую под
@@ -307,6 +310,7 @@ func (a *Analyzer) collectEntities(prog *ast.Program) error {
 	aliasState := map[string]string{}
 	a.methodOverloads = map[string]map[string][]funcSig{}
 	a.methodDeclNames = map[*ast.MethodDecl]string{}
+	a.ctorStateEffects = map[string]stateEffect{}
 	// enums - собран здесь, а не позже (a.enums, collectEnums идёт ПОСЛЕ
 	// collectEntities) - тем же приёмом-плейсхолдером, что paramEntities у
 	// collectInterfaces: полю/параметру/типу результата метода сущности
@@ -619,6 +623,7 @@ func (a *Analyzer) collectOneEntity(entities map[string]entitySig, methods map[s
 		}
 		sig.HasCtor = true
 		sig.CtorParams = ctorParams
+		a.ctorStateEffects[ent.Name] = bodyStateEffect(ent.Ctor.Body, sig.States)
 		sig.CtorParamNames = ctorParamNames
 		sig.CtorParamDefaults = ctorParamDefaults
 	}
@@ -866,6 +871,7 @@ func (a *Analyzer) buildMethodSig(entities map[string]entitySig, methods map[str
 		return funcSig{}, diagnostics.Wrap(err, "сущность %q", ent.Name)
 	}
 	msig := funcSig{Params: params, ParamStates: paramStates, ParamDefaults: paramDefaults, Visibility: m.Visibility, IsAbstract: m.IsAbstract, IsStatic: m.IsStatic, RevokesStates: revokes, Variadic: hasVariadicParam(m.Params)}
+	msig.StateEffect = bodyStateEffect(m.Body, states)
 	switch {
 	case m.SelfReturn:
 		// "этот" как тип результата - собственный метод сущности X
@@ -1070,6 +1076,7 @@ func (a *Analyzer) analyzeParamsAndBody(sc *ctx, astParams []ast.Param, sig func
 			sc.setEstablished(p.Name, map[string]bool{sig.ParamStates[i]: true})
 		}
 	}
+	sc.stateEscapes = stateEscapingNames(body)
 	b, err := analyzeBlock(sc, body)
 	if err != nil {
 		return nil, nil, sig, err
@@ -1183,6 +1190,7 @@ func (a *Analyzer) analyzeConstructor(ent *ast.EntityDecl) (*ir.Method, error) {
 	sc := newCtx(a, a.funcs, a.entities, a.methods, a.aliases, a.interfaces, a.enums, ent.Name, ir.Type{}, false, a.resolvedConsts, a.resolvingConsts)
 	sc.inferScope = ent.Name + ".конструктор"
 	sc.inCtor = true
+	sc.stateEscapes = stateEscapingNames(c.Body)
 	params := make([]ir.Param, len(c.Params))
 	for i, p := range c.Params {
 		params[i] = ir.Param{Name: p.Name, Type: sig.CtorParams[i]}

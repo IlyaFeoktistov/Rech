@@ -212,7 +212,7 @@ func (p *Parser) parseNaturalMethodCall(params []ast.Param) (*ast.MethodCallExpr
 		receiver = &ast.Identifier{Name: receiverTok.Value, Line: receiverTok.Line}
 	}
 	methodTok := p.advance() // имя метода
-	args, err := p.matchNaturalCallArgs(methodTok, params)
+	args, err := p.matchNaturalCallArgs(methodTok, params, nil)
 	if err != nil {
 		return nil, err
 	}

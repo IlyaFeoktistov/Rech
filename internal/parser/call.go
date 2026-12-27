@@ -205,11 +205,86 @@ func startsNaturalCallArg(tok lexer.Token) bool {
 // угадывать.
 func (p *Parser) parseNaturalCall(params []ast.Param) (*ast.CallExpr, error) {
 	name := p.advance() // имя функции
-	args, err := p.matchNaturalCallArgs(name, params)
+	args, err := p.matchNaturalCallArgs(name, params, nil)
 	if err != nil {
 		return nil, err
 	}
 	return &ast.CallExpr{Callee: name.Value, Args: args, Line: name.Line}, nil
+}
+
+// twoVerbsError - во фразе естественного вызова второе слово - тоже имя
+// функции.
+func twoVerbsError(verb, other lexer.Token) error {
+	return errAt(other.Line, other.Col, CodeNaturalCall, "в естественном вызове два слова - имена функций: %q и %q", verb.Value, other.Value).
+		WithHint("во фразе естественного вызова ровно одно слово - функция; второй вызов вынесите в переменную или запишите строгим синтаксисом")
+}
+
+// naturalArg - словоформа-аргумент естественного вызова и предлог перед
+// ней ("" - без предлога).
+type naturalArg struct {
+	prep string
+	tok  lexer.Token
+}
+
+// startsPreVerbNaturalCall - true, если с текущего токена начинается
+// естественный вызов с аргументами до имени функции ("клиенту оформить
+// заказ", "с показателем сложить число"): подряд, в одной строке, идут
+// словоформы (каждая - IDENT, возможно после предлога), и после хотя бы
+// одной из них встречается имя функции с параметрами. Не потребляет
+// токены. Фразу, которая начинается с имени функции, разбирает
+// parseNaturalCall.
+func (p *Parser) startsPreVerbNaturalCall() bool {
+	line := p.cur().Line
+	for off, words := 0, 0; ; off, words = off+1, words+1 {
+		tok := p.peekAt(off)
+		if naturalCallPrepositions[tok.Type] && tok.Line == line {
+			off++
+			tok = p.peekAt(off)
+		}
+		if tok.Type != lexer.IDENT || tok.Line != line {
+			return false
+		}
+		if params, isFunc := p.funcParams[tok.Value]; isFunc {
+			return words > 0 && len(params) > 0
+		}
+	}
+}
+
+// parsePreVerbNaturalCall разбирает естественный вызов, часть аргументов
+// которого стоит до имени функции (startsPreVerbNaturalCall уже это
+// проверила): "клиенту оформить заказ", "заказ клиенту оформить". Роли
+// аргументов определяются по падежу, как у parseNaturalCall. Ровно одно
+// слово фразы - имя функции; слово, которое одновременно и функция, и
+// переменная текущего объявления, - ошибка неоднозначности.
+func (p *Parser) parsePreVerbNaturalCall() (*ast.CallExpr, error) {
+	var pre []naturalArg
+	for {
+		var prep string
+		if naturalCallPrepositions[p.cur().Type] {
+			prep = p.advance().Value
+		}
+		tok := p.advance()
+		if params, isFunc := p.funcParams[tok.Value]; isFunc {
+			if gen, ok := p.nounDecl[tok.Value]; ok && gen == p.declGen {
+				return nil, errAt(tok.Line, tok.Col, CodeNaturalCall, "слово %q в естественном вызове неоднозначно - это и функция, и переменная", tok.Value).
+					WithHint("вызовите функцию строгим синтаксисом: %s(...)", tok.Value)
+			}
+			if prep != "" {
+				return nil, errAt(tok.Line, tok.Col, CodeNaturalCall, "перед именем функции %q не может стоять предлог %q", tok.Value, prep)
+			}
+			args, err := p.matchNaturalCallArgs(tok, params, pre)
+			if err != nil {
+				return nil, err
+			}
+			if next := p.cur(); next.Type == lexer.IDENT && next.Line == tok.Line {
+				if _, isFunc := p.funcParams[next.Value]; isFunc {
+					return nil, twoVerbsError(tok, next)
+				}
+			}
+			return &ast.CallExpr{Callee: tok.Value, Args: args, Line: tok.Line}, nil
+		}
+		pre = append(pre, naturalArg{prep: prep, tok: tok})
+	}
 }
 
 // matchNaturalCallArgs - падежное сопоставление аргументов естественного
@@ -218,11 +293,18 @@ func (p *Parser) parseNaturalCall(params []ast.Param) (*ast.CallExpr, error) {
 // потреблённый токен-"глагол" вызова (имя функции или имя метода, у обоих
 // вызовов ровно одна словоформа), используется только для текста ошибок.
 // Позиция парсера на входе - на первом токене-аргументе (сразу после
-// subject).
-func (p *Parser) matchNaturalCallArgs(subject lexer.Token, params []ast.Param) ([]ast.Expr, error) {
+// subject). pre - аргументы, уже прочитанные до subject (у фразы с
+// аргументами до имени функции): они занимают первые места, остальные
+// дочитываются после subject. Среди дочитанных слов не может быть имени
+// другой функции, если pre не пуст.
+func (p *Parser) matchNaturalCallArgs(subject lexer.Token, params []ast.Param, pre []naturalArg) ([]ast.Expr, error) {
 	name := subject
 	if len(params) > 0 && params[len(params)-1].Variadic {
 		return nil, errAt(name.Line, name.Col, CodeNaturalCall, "%q с вариативным параметром вызывается только строгим синтаксисом: %s(...)", name.Value, name.Value)
+	}
+	if len(pre) > len(params) {
+		extra := pre[len(params)].tok
+		return nil, errAt(extra.Line, extra.Col, CodeNaturalCall, "словоформа %q лишняя в вызове %q", extra.Value, name.Value)
 	}
 
 	tokens := make([]lexer.Token, len(params))
@@ -235,6 +317,10 @@ func (p *Parser) matchNaturalCallArgs(subject lexer.Token, params []ast.Param) (
 	// пройден проход 1).
 	tokenPrep := make([]string, len(params))
 	for i := range tokens {
+		if i < len(pre) {
+			tokens[i], tokenPrep[i] = pre[i].tok, pre[i].prep
+			continue
+		}
 		if naturalCallPrepositions[p.cur().Type] {
 			tokenPrep[i] = p.cur().Value
 			p.advance()
@@ -242,6 +328,9 @@ func (p *Parser) matchNaturalCallArgs(subject lexer.Token, params []ast.Param) (
 		argTok, err := p.expect(lexer.IDENT)
 		if err != nil {
 			return nil, diagnostics.Wrap(err, "в естественном вызове %q: не хватает аргументов (не заполнено ещё %d)", name.Value, len(params)-i)
+		}
+		if _, isFunc := p.funcParams[argTok.Value]; isFunc && len(pre) > 0 {
+			return nil, twoVerbsError(name, argTok)
 		}
 		tokens[i] = argTok
 	}

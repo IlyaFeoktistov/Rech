@@ -331,3 +331,56 @@ func analyzeNullCoalesceAssignStmt(sc *ctx, s *ast.NullCoalesceAssign) (ir.Stmt,
 	}
 	return &ir.NullCoalesceAssignStmt{Name: s.Name, Value: value, Line: s.Line}, nil
 }
+
+// analyzeNullableEquality - "==" и "!=", когда хотя бы один операнд
+// "?Тип": Ничто равно только Ничто, два значения сравниваются тем же
+// правилом, что и без "?" (в том числе пользовательским оператором "==").
+// Каждый операнд вычисляется ровно один раз, слева направо.
+func analyzeNullableEquality(sc *ctx, e *ast.BinaryExpr, left, right ir.Expr) (ir.Expr, error) {
+	bindL, refL, err := bindAsNullable(sc, left, e.Line)
+	if err != nil {
+		return nil, err
+	}
+	bindR, refR, err := bindAsNullable(sc, right, e.Line)
+	if err != nil {
+		return nil, err
+	}
+	unwrap := func(ref ir.Expr) ir.Expr {
+		return &ir.NullUnwrapExpr{Value: ref, Type: nullableInner(sc, ir.TypeOf(ref)), Line: e.Line}
+	}
+	cmp, err := analyzeBinaryOperands(sc, e, unwrap(refL), unwrap(refR))
+	if err != nil {
+		return nil, errAtLine(e.Line, CodeExprCheck, "оператор %q не поддерживается для типов %s и %s", e.Op, ir.TypeOf(left), ir.TypeOf(right))
+	}
+	isNull := func(ref ir.Expr) ir.Expr { return &ir.NullCheckExpr{Value: ref, Line: e.Line} }
+	notNull := func(ref ir.Expr) ir.Expr { return &ir.NullCheckExpr{Value: ref, IsNot: true, Line: e.Line} }
+	eq := e.Op == "=="
+	// Левый Ничто: "==" - правый тоже Ничто, "!=" - правый не Ничто.
+	whenLeftNull := isNull(refR)
+	if !eq {
+		whenLeftNull = notNull(refR)
+	}
+	whenRightNull := &ir.BoolLiteral{Value: !eq}
+	inner := &ir.TernaryExpr{Cond: isNull(refR), Then: whenRightNull, Else: cmp, Type: ir.TypeBool}
+	var result ir.Expr = &ir.TernaryExpr{Cond: isNull(refL), Then: whenLeftNull, Else: inner, Type: ir.TypeBool}
+	bindR.Body, bindR.Type = result, ir.TypeBool
+	bindL.Body, bindL.Type = bindR, ir.TypeBool
+	return bindL, nil
+}
+
+// bindAsNullable - value (завёрнутое в "?Тип", если оно не nullable)
+// как ir.NullBindExpr без тела и ссылка на его значение.
+func bindAsNullable(sc *ctx, value ir.Expr, line int) (*ir.NullBindExpr, ir.Expr, error) {
+	typ := ir.TypeOf(value)
+	if typ.Kind != ir.KindNullable {
+		nt, err := resolveNullableTypeName(sc.entities, sc.methods, sc.aliases, sc.interfaces, sc.enums, "?"+typ.String())
+		if err != nil {
+			return nil, nil, atLine(err, line)
+		}
+		value = &ir.NullWrapExpr{Value: value, Type: nt, Line: line}
+		typ = nt
+	}
+	sc.a.nullBindCounter++
+	bind := &ir.NullBindExpr{ID: sc.a.nullBindCounter, Value: value, Line: line}
+	return bind, &ir.NullBoundRef{ID: bind.ID, Type: typ}, nil
+}

@@ -605,8 +605,16 @@ func (p *Parser) parsePrimary() (ast.Expr, error) {
 			// возвращается в обычный разбор выражения.
 			return p.parseNaturalMethodCall(params)
 		}
+		if p.startsPreVerbNaturalCall() {
+			return p.parsePreVerbNaturalCall()
+		}
 		p.advance()
 		return &ast.Identifier{Name: tok.Value, Line: tok.Line}, nil
+	case lexer.KwWith, lexer.KwIn, lexer.KwFrom, lexer.KwOf:
+		if p.startsPreVerbNaturalCall() {
+			return p.parsePreVerbNaturalCall()
+		}
+		return nil, errAt(tok.Line, tok.Col, CodeUnexpectedToken, "ожидалось выражение, получено %q", tok.Value)
 	case lexer.KwNew:
 		return p.parseNewExpr()
 	case lexer.KwLaunch:

@@ -132,6 +132,12 @@ func analyzeTryStmt(sc *ctx, s *ast.TryStmt) (ir.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
+	// "поймать", "окончательно" и код после конструкции могут начаться с
+	// любой точки тела: граница состояний упомянутых там переменных
+	// неизвестна.
+	touched := mentionedNames(s)
+	dropStateBounds(preTry, touched)
+	defer func() { dropStateBounds(sc.established, touched) }()
 	sc.established = preTry
 
 	// NoCatch - "попытаться { ... } окончательно { ... }" без единого
