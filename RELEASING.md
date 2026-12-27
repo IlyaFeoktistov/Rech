@@ -69,7 +69,8 @@ make hooks-install   # один раз на клон - git config core.hooksPath
    выше), смёрджить.
 4. На `main`: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 5. Тег запускает `.github/workflows/release.yml` - собирает
-   `dist/rech_X.Y.Z+git<sha>_amd64.deb` и `rech-setup.exe` (тот же путь,
+   `dist/rech_X.Y.Z_amd64.deb` и `rech-setup.exe` (версия без хеша - сборка
+   ровно с тега; у промежуточных сборок `X.Y.Z+git<sha>`) (тот же путь,
    что `make installers` локально) и публикует их **черновиком** GitHub
    Release (не публичным - снять "draft" вручную, когда пора раздавать).
 6. `arm64`-`.deb` пока не автоматизирован - руками, `ARCH=arm64 make deb`.

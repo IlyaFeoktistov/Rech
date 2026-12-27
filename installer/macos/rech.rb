@@ -35,7 +35,10 @@ class Rech < Formula
 
   def install
     version_str = "#{version}"
-    version_str = "0.1.0+git#{Utils.git_head[0, 7]}" if build.head?
+    if build.head?
+      base = File.read("internal/version/version.go")[/^var Version = "([^"]+)"/, 1]
+      version_str = "#{base}+git#{Utils.git_head[0, 7]}"
+    end
     system "go", "build", "-ldflags",
            "-X github.com/IlyaFeoktistov/Rech/internal/version.Version=#{version_str}",
            "-o", bin/"rech", "./cmd/rech"

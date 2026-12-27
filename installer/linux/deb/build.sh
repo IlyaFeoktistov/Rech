@@ -22,16 +22,24 @@ fail() {
 command -v dpkg-deb >/dev/null 2>&1 || fail "не найден dpkg-deb - нужен для сборки .deb (пакет dpkg на любом Debian/Ubuntu)"
 command -v go >/dev/null 2>&1 || fail "не найден Go - нужен для сборки самого rech"
 
-# Версия - "БАЗА+git<short sha>": БАЗА берётся из internal/version/
-# version.go (Version = "X") - единственная точка правды, не задваивать
-# число ещё и здесь; "+git<sha>" добавлен, потому что голый short SHA
-# невалиден как Debian upstream-версия, если начинается с буквы (a-f), а
-# "БАЗА+git<sha>" валиден всегда и соответствует ровно тому, что реально
-# зашивается в бинарник тем же -ldflags (см. doc-комментарий version.go).
+# Версия - БАЗА из internal/version/version.go (Version = "X") -
+# единственная точка правды, не задваивать число ещё и здесь. У
+# промежуточной сборки к ней добавляется "+git<short sha>" (голый short
+# SHA невалиден как Debian upstream-версия, если начинается с буквы a-f).
+# Та же строка зашивается в бинарник через -ldflags (см. version.go).
 BASE_VERSION="$(sed -n 's/^var Version = "\(.*\)"$/\1/p' "$REPO_ROOT/internal/version/version.go")"
 [ -n "$BASE_VERSION" ] || fail "не удалось прочитать internal/version/version.go"
 GIT_SHA="$(cd "$REPO_ROOT" && git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-VERSION="${VERSION:-${BASE_VERSION}+git${GIT_SHA}}"
+# Сборка ровно с тега vБАЗА (релиз) - версия без хеша; любая другая
+# (промежуточная) - "БАЗА+git<sha>". GITHUB_REF_NAME - на случай, если
+# в клоне CI нет самого тега. VERSION из окружения перекрывает оба.
+if git -C "$REPO_ROOT" describe --exact-match --tags --match "v$BASE_VERSION" HEAD >/dev/null 2>&1 \
+    || [ "${GITHUB_REF_NAME:-}" = "v$BASE_VERSION" ]; then
+    DEFAULT_VERSION="$BASE_VERSION"
+else
+    DEFAULT_VERSION="${BASE_VERSION}+git${GIT_SHA}"
+fi
+VERSION="${VERSION:-$DEFAULT_VERSION}"
 
 # Архитектура - "dpkg --print-architecture" (архитектура ЭТОЙ машины) по
 # умолчанию, переопределима через ARCH= - GOARCH называется так же, как

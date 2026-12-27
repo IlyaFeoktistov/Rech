@@ -18,7 +18,16 @@ command -v makensis >/dev/null 2>&1 || fail "не найден makensis (NSIS) -
 BASE_VERSION="$(sed -n 's/^var Version = "\(.*\)"$/\1/p' "$REPO_ROOT/internal/version/version.go")"
 [ -n "$BASE_VERSION" ] || fail "не удалось прочитать internal/version/version.go"
 GIT_SHA="$(cd "$REPO_ROOT" && git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-VERSION="${VERSION:-${BASE_VERSION}+git${GIT_SHA}}"
+# Сборка ровно с тега vБАЗА (релиз) - версия без хеша; любая другая
+# (промежуточная) - "БАЗА+git<sha>". GITHUB_REF_NAME - на случай, если
+# в клоне CI нет самого тега. VERSION из окружения перекрывает оба.
+if git -C "$REPO_ROOT" describe --exact-match --tags --match "v$BASE_VERSION" HEAD >/dev/null 2>&1 \
+    || [ "${GITHUB_REF_NAME:-}" = "v$BASE_VERSION" ]; then
+    DEFAULT_VERSION="$BASE_VERSION"
+else
+    DEFAULT_VERSION="${BASE_VERSION}+git${GIT_SHA}"
+fi
+VERSION="${VERSION:-$DEFAULT_VERSION}"
 
 echo "Building rech.exe (версия $VERSION)..."
 (cd "$REPO_ROOT" && GOOS=windows GOARCH=amd64 go build \
