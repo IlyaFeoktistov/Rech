@@ -1446,9 +1446,15 @@ func (a *Analyzer) buildIR(prog *ast.Program) (*ir.Program, error) {
 	}
 	slices.Sort(nullableNames)
 	for _, name := range nullableNames {
+		inner := a.entities[name].ElemType
+		// "?Вызываемый(...)" хранит значение сигнатуры - её C-структура
+		// нужна, даже если без "?" сигнатура в программе не встречается.
+		if err := a.registerCallable(inner); err != nil {
+			return nil, err
+		}
 		out.Nullables = append(out.Nullables, ir.NullableInstantiation{
 			Name:  name,
-			Inner: a.entities[name].ElemType,
+			Inner: inner,
 		})
 	}
 

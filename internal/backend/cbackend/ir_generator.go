@@ -574,6 +574,7 @@ type cParts struct {
 	genericsCode, genericsCodeAfterCallables, genericsCodeAfterEntities strings.Builder
 	indexSafeGetCode, toListCode                                        strings.Builder
 	nullablesCode, nullablesAfterTypedefs, nullablesAfterCallables      strings.Builder
+	nullablesAfterLateCallables                                         strings.Builder
 	callableTypedefs, callableTypedefsAfterEntities                     strings.Builder
 	showFuncs, showProtos, structEqFuncs, structEqProtos, protos, body  strings.Builder
 	staticDecl, staticInit, globalDecl, globalInit                      string
@@ -1022,12 +1023,21 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	//
 	// nullablesAfterCallables - третья группа, "?Вызываемый(...)": обёртка
 	// хранит {fn, env} по значению, typedef сигнатуры обязан быть раньше
-	// (callableTypedefs).
+	// (callableTypedefs). Для сигнатуры из callableTypedefsAfterEntities
+	// (lateCallables) - nullablesAfterLateCallables, после неё.
+	lateCallables := map[string]bool{}
+	for _, sig := range prog.Callables {
+		if callableNeedsEntityCollections(sig, entityCollections) {
+			lateCallables[sig.Name] = true
+		}
+	}
 	usesNullables := len(prog.Nullables) > 0
 	for _, n := range prog.Nullables {
 		elemC := fromIRType(n.Inner).cType(ctx)
 		code := collections.NullableCode(mangleType(n.Name), elemC, escapeCString(rtmsg.NullAccess))
-		if n.Inner.Kind == ir.KindCallable {
+		if n.Inner.Kind == ir.KindCallable && lateCallables[n.Inner.Entity] {
+			p.nullablesAfterLateCallables.WriteString(code)
+		} else if n.Inner.Kind == ir.KindCallable {
 			p.nullablesAfterCallables.WriteString(code)
 		} else if n.Inner.Kind == ir.KindEntity && entities[n.Inner.Entity] != nil {
 			if !entityNullablesEmitted[n.Name] {
@@ -1056,13 +1066,7 @@ func generateSource(prog *ir.Program, libMode bool) (string, error) {
 	// genericsCodeAfterEntities (см. её появление в sb ниже).
 	for _, sig := range prog.Callables {
 		dest := &p.callableTypedefs
-		for _, param := range sig.Params {
-			if entityCollections[param.Entity] {
-				dest = &p.callableTypedefsAfterEntities
-				break
-			}
-		}
-		if dest == &p.callableTypedefs && sig.Result != nil && entityCollections[sig.Result.Entity] {
+		if lateCallables[sig.Name] {
 			dest = &p.callableTypedefsAfterEntities
 		}
 		dest.WriteString(callableStructTypedef(ctx, sig))

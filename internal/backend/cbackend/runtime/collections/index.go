@@ -5,10 +5,10 @@ import "fmt"
 // ListIndexSafeGetCode - "получить_безопасно" для Список<T> (внутреннее
 // имя, вызывается только сгенерированным кодом безопасной индексации "[]",
 // ir.ListIndexExpr) - возвращает "?T" вместо паники при выходе за границу.
-// Отдельная функция, не часть listCollectionCCode - генерируется ПОЗЖЕ, уже
-// когда C-typedef обёртки nullableStructC точно готов (nullablesCode
-// эмитится после genericsCode, но эта функция - после ОБОИХ, см. package
-// doc generateSource, ensureIndexSafeGetHelpers). structC/nullableStructC -
+// Отдельная функция, не часть listCollectionCCode - выводится после всех
+// групп коллекций и всех групп "?T"-обёрток (элементом может быть
+// сущность или структура, чья обёртка идёт после typedef'ов сущностей,
+// секция indexSafeGet в assembleSource). structC/nullableStructC -
 // уже вычисленные вызывающей стороной (mangleType - внутренняя,
 // неэкспортированная инфраструктура cbackend, этот пакет от неё не
 // зависит). elemNullable - элемент сам "?T" ("Список<?Целое>"): он уже

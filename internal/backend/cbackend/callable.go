@@ -59,6 +59,18 @@ func callableResultCType(ctx *irGenCtx, result *ir.Type) string {
 // первому использованию (в отличие от ensureFuncRefTrampoline/
 // ensureLambdaFunc ниже - им нужно тело конкретной функции/лямбды, которое
 // есть только в точке её кодогенерации).
+// callableNeedsEntityCollections - параметр или результат сигнатуры -
+// коллекция с сущностью-элементом: typedef сигнатуры (и обёртки "?") идёт
+// после genericsAfterEntities.
+func callableNeedsEntityCollections(sig ir.CallableSig, entityCollections map[string]bool) bool {
+	for _, param := range sig.Params {
+		if entityCollections[param.Entity] {
+			return true
+		}
+	}
+	return sig.Result != nil && entityCollections[sig.Result.Entity]
+}
+
 func callableStructTypedef(ctx *irGenCtx, sig ir.CallableSig) string {
 	parts := make([]string, 0, len(sig.Params)+1)
 	parts = append(parts, "void *")

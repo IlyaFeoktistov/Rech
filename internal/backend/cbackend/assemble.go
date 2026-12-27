@@ -175,8 +175,6 @@ func fileSections(ctx *irGenCtx, prog *ir.Program, p *cParts) []cSection {
 		// но TLS-осведомлённые accept/send/recv/close.
 		{name: "socketsTLS", after: []string{"socketTypedef", "coroutine", "nullables", "nullablesAfterTypedefs"}, bare: true, when: func() bool { return ctx.usesTLS }, code: lit(socketHelpersTLS)},
 		{name: "sockets", after: []string{"socketTypedef", "coroutine", "nullables", "nullablesAfterTypedefs"}, when: func() bool { return !ctx.usesTLS && ctx.usesSockets }, code: lit(socketHelpers)},
-		// См. package doc index.go: нужна коллекция и обёртка "?T" элемента.
-		builderSection("indexSafeGet", &p.indexSafeGetCode, "generics", "nullables", "nullablesAfterTypedefs"),
 		// rech_vtable_header/rech_T_Исключение.
 		{name: "exceptions", after: []string{"threadLocal", "typedefs"}, when: func() bool { return ctx.usesExceptions }, code: text(func() string { return exceptionRuntimeCode(ctx) })},
 		builderSection("callableTypedefs", &p.callableTypedefs, "taskForward", "entityForward", "typedefs"),
@@ -194,6 +192,11 @@ func fileSections(ctx *irGenCtx, prog *ir.Program, p *cParts) []cSection {
 		// "ключи()"/"значения()" собирают Список<T> из любой группы коллекций.
 		builderSection("toList", &p.toListCode, "generics", "genericsAfterCallables", "genericsAfterEntities"),
 		builderSection("callableTypedefsAfterEntities", &p.callableTypedefsAfterEntities, "genericsAfterEntities"),
+		builderSection("nullablesAfterLateCallables", &p.nullablesAfterLateCallables, "callableTypedefsAfterEntities"),
+		// См. package doc index.go: нужна коллекция из любой группы и обёртка
+		// "?T" элемента из любой группы.
+		builderSection("indexSafeGet", &p.indexSafeGetCode, "generics", "genericsAfterCallables", "genericsAfterEntities",
+			"nullables", "nullablesAfterTypedefs", "nullablesAfterCallables", "nullablesAfterLateCallables"),
 		builderSection("showProtos", &p.showProtos, "genericsAfterEntities"),
 		{name: "showFuncs", after: []string{"showProtos"}, when: func() bool { return ctx.usesShow && p.showFuncs.Len() > 0 }, code: text(p.showFuncs.String)},
 		// rech_dup - HTTP-клиент, сервер, адрес отправителя UDP, multipart.
@@ -381,7 +384,7 @@ func fileSections(ctx *irGenCtx, prog *ir.Program, p *cParts) []cSection {
 		{name: "dbtx", after: []string{"dbtxSimple"}, when: func() bool { return ctx.usesDBTransaction }, code: text(func() string { return dbtxRuntimeCode(ctx) })},
 		// Переменные модуля и прототипы функций - к этому месту объявлены
 		// все типы, которые могут быть у переменной или параметра.
-		stringSection("globalDecl", p.globalDecl, "typedefs", "typedefsAfterCallables", "callableTypedefsAfterEntities", "db"),
+		stringSection("globalDecl", p.globalDecl, "typedefs", "typedefsAfterCallables", "callableTypedefsAfterEntities", "nullablesAfterLateCallables", "db"),
 		builderSection("protos", &p.protos, "globalDecl", "db", "dbtx"),
 		// vtables ссылаются на &rech_M_....
 		builderSection("vtables", &p.vtables, "protos"),
