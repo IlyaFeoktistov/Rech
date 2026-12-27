@@ -65,9 +65,9 @@ markdown_extensions:
   - pymdownx.highlight
   - pymdownx.superfences
 
-# Переключатель версий в шапке. На rechlang.ru/docs/ каждая минорная
-# версия лежит в своём каталоге (0.3/, dev/, latest -> последний релиз),
-# список - /docs/versions.json в формате mike; собирает deploy-скрипт.
+# Переключатель версий в шапке. На rechlang.ru/docs/ каждый релиз лежит
+# в своём каталоге (0.3.0/, 0.3.1/, latest -> последний), список -
+# /docs/versions.json в формате mike; собирает deploy-скрипт.
 extra:
   version:
     provider: mike
