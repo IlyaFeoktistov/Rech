@@ -197,6 +197,9 @@ func (t valueType) cType(ctx *irGenCtx) string {
 	if t.kind == kindDecimal {
 		ctx.usesDecimal = true
 	}
+	if t.kind == kindFile {
+		ctx.usesFileIO = true
+	}
 	if t.kind == kindEntity {
 		if ctx.entityIsRef(t.entity) {
 			return entityCName(ctx, t.entity) + " *"
