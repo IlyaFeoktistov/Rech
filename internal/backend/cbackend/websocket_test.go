@@ -58,3 +58,22 @@ func TestWebSocketPingFragmentsClose(t *testing.T) {
 		t.Fatalf("получено:\n%s\nожидалось:\n%s", got, testprogs.WebSocketFragmentsWant)
 	}
 }
+
+// Обычный ответ после пойманной ОшибкаСети из "принять_websocket" и
+// следующий ответ на новом соединении - ровно Content-Length байт тела.
+func TestWebSocketNotUpgradeThenPlainResponses(t *testing.T) {
+	port := testprogs.FreePort(t)
+	src := generateFromSrc(t, testprogs.WebSocketProgram(t, "не_апгрейд", port))
+	client := testprogs.StartPlainHTTPClient(port, len(testprogs.WebSocketNotUpgradeResponses))
+	got := runGeneratedC(t, src, "-lssl", "-lcrypto")
+	res := <-client
+	if res.Err != nil {
+		t.Fatalf("клиент: %v", res.Err)
+	}
+	if !slices.Equal(res.Replies, testprogs.WebSocketNotUpgradeResponses) {
+		t.Fatalf("ответы сервера: %q, ожидалось %q", res.Replies, testprogs.WebSocketNotUpgradeResponses)
+	}
+	if got != testprogs.WebSocketNotUpgradeWant {
+		t.Fatalf("вывод сервера: %q", got)
+	}
+}

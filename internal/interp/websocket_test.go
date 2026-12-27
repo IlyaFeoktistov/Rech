@@ -37,6 +37,24 @@ func TestWebSocketServerAgainstIndependentClient(t *testing.T) {
 	}
 }
 
+// Обычный ответ после пойманной ОшибкаСети из "принять_websocket" и
+// следующий ответ на новом соединении - ровно Content-Length байт тела.
+func TestWebSocketNotUpgradeThenPlainResponses(t *testing.T) {
+	port := testprogs.FreePort(t)
+	client := testprogs.StartPlainHTTPClient(port, len(testprogs.WebSocketNotUpgradeResponses))
+	got := strings.TrimSpace(runSrc(t, testprogs.WebSocketProgram(t, "не_апгрейд", port)))
+	res := <-client
+	if res.Err != nil {
+		t.Fatalf("клиент: %v", res.Err)
+	}
+	if !slices.Equal(res.Replies, testprogs.WebSocketNotUpgradeResponses) {
+		t.Fatalf("ответы сервера: %q, ожидалось %q", res.Replies, testprogs.WebSocketNotUpgradeResponses)
+	}
+	if got != testprogs.WebSocketNotUpgradeWant {
+		t.Fatalf("вывод сервера: %q", got)
+	}
+}
+
 // wss:// - тот же клиент по TLS. Отдельным процессом: корни сертификатов Go
 // читает один раз на процесс, SSL_CERT_FILE должен быть задан до этого.
 func TestWebSocketClientOverTLS(t *testing.T) {

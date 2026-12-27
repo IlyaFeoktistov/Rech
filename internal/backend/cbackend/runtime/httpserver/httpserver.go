@@ -377,11 +377,11 @@ static void rech_http_send_response(rech_socket_t s, %[8]s resp) {
     char *head = malloc((size_t)need + 1);
     snprintf(head, (size_t)need + 1, "HTTP/1.1 %%lld %%s\r\n%%s%%s%%s%%s\r\n",
         (long long)resp.%[9]s, reason, resp.%[4]s, hdr_sep, conn_line, len_line);
-    char *full = malloc((size_t)need + body_len + 1);
+    char *full = malloc((size_t)need + body_len);
     memcpy(full, head, (size_t)need);
     memcpy(full + need, resp.%[6]s, body_len);
     free(head);
-    rech_send(s, full);
+    rech_send_raw(s, full, (long long)need + (long long)body_len);
     free(full);
 }
 `, methodField, pathField, addrField, headersField,

@@ -263,3 +263,53 @@ func serveRawWebSocket(c net.Conn) error {
 	}
 	return nil
 }
+
+// WebSocketNotUpgradeResponses - сырые ответы "websocket/не_апгрейд.rech"
+// на два обычных GET-запроса (каждый - отдельным соединением): 400 после
+// пойманной ОшибкаСети из "принять_websocket", затем обычный 200.
+var WebSocketNotUpgradeResponses = []string{
+	"HTTP/1.1 400 Bad Request\r\nConnection: keep-alive\r\nContent-Length: 14\r\n\r\nне websocket",
+	"HTTP/1.1 200 OK\r\nConnection: keep-alive\r\nContent-Length: 12\r\n\r\nпривет",
+}
+
+// WebSocketNotUpgradeWant - вывод "websocket/не_апгрейд.rech".
+const WebSocketNotUpgradeWant = "готово"
+
+// StartPlainHTTPClient - n обычных GET-запросов к port, каждый отдельным
+// соединением (ждёт, пока сервер начнёт слушать); в канал - сырые ответы,
+// прочитанные до закрытия соединения сервером.
+func StartPlainHTTPClient(port, n int) <-chan WebSocketClientResult {
+	ch := make(chan WebSocketClientResult, 1)
+	go func() {
+		var got []string
+		addr := "127.0.0.1:" + strconv.Itoa(port)
+		for range n {
+			var c net.Conn
+			var err error
+			for range 200 {
+				if c, err = net.Dial("tcp", addr); err == nil {
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			if err != nil {
+				ch <- WebSocketClientResult{got, err}
+				return
+			}
+			_ = c.SetDeadline(time.Now().Add(20 * time.Second))
+			_, err = io.WriteString(c, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+			var raw []byte
+			if err == nil {
+				raw, err = io.ReadAll(c)
+			}
+			c.Close()
+			if err != nil {
+				ch <- WebSocketClientResult{got, err}
+				return
+			}
+			got = append(got, string(raw))
+		}
+		ch <- WebSocketClientResult{got, nil}
+	}()
+	return ch
+}
