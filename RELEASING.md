@@ -74,8 +74,8 @@ make hooks-install   # один раз на клон - git config core.hooksPath
    Release (не публичным - снять "draft" вручную, когда пора раздавать).
 6. `arm64`-`.deb` пока не автоматизирован - руками, `ARCH=arm64 make deb`.
 7. macOS Homebrew formula (`installer/macos/rech.rb`) ничего собирать не
-   просит - `brew install --HEAD installer/macos/rech.rb` сама соберёт из
-   тега/HEAD, как только репозиторий станет публичным. `release.yml`
+   просит - ставится через локальный tap (команды - README.md, "Установка")
+   и сама собирается из HEAD. `release.yml`
    попутно смоук-тестирует саму formula на `macos-latest` (best-effort, не
    блокирует релиз, если упадёт - formula всё ещё непроверена вживую, см.
    README.md).
@@ -83,7 +83,7 @@ make hooks-install   # один раз на клон - git config core.hooksPath
    `package.json`, `npx @vscode/vsce package` -> `.vsix`, дальше на сайт/в
    Marketplace/Open VSX - это вне этого репозитория и вне release.yml.
 
-Сайт для скачивания собранных артефактов (`.deb`/`.exe`/`.vsix`) -
-отдельный, закрытый ресурс, публикация туда всегда ручная. Черновик GitHub
-Release (шаг 5 выше) - временная площадка для самих файлов, пока сайта нет
-либо вместо него.
+Страница https://rechlang.ru/download берёт файлы из последнего
+опубликованного GitHub Release через API - черновик (шаг 5) она не видит.
+Новая версия появляется на сайте сразу, как только с релиза снят "draft";
+деплоить сайт для этого не нужно.
