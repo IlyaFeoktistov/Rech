@@ -135,7 +135,11 @@ func addressOfElement(sc *ctx, base ir.Expr, indices []ast.Expr, line int) (ir.E
 			}
 			cur = &ir.DerefExpr{Value: addr, Type: pointerInner(sc, t), Line: line}
 		default:
-			return nil, errAtLine(line, CodePointer, "\"&...[...]\" применимо только к Список<T>, массиву T[N] и Указатель<T>, получен %s", t)
+			if sig, ok := sc.entities[t.Entity]; ok && t.Kind == ir.KindEntity && sig.IsList {
+				return nil, errAtLine(line, CodePointer, "адрес элемента %s после поля или другого индекса не берётся: \"&сп[i]\" у списка - только прямо у переменной или параметра", t).
+					WithHint("положите список в переменную (переменная сп = ...) и возьмите \"&сп[i]\"")
+			}
+			return nil, errAtLine(line, CodePointer, "\"&...[...]\" после поля или другого индекса применимо только к массиву T[N] и Указатель<T>, получен %s", t)
 		}
 	}
 	if d, ok := cur.(*ir.DerefExpr); ok {

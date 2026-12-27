@@ -144,3 +144,24 @@ func TestAnalyzeAddressOfRejectsUndeclaredName(t *testing.T) {
 		t.Fatalf("ожидалась ошибка про необъявленное имя, получено: %v", err)
 	}
 }
+
+// TestAnalyzeAddressOfListFieldElement - "&а.сп[i]" у поля-списка не
+// поддержано: ошибка называет причину и обход через переменную.
+func TestAnalyzeAddressOfListFieldElement(t *testing.T) {
+	_, err := AnalyzeSource(t, `
+сущность А
+{
+    имеет:
+        Список<Целое> сп
+}
+
+функция главная
+{
+    А а = новый А(сп: [1, 2])
+    переменная у = &а.сп[0]
+}
+`)
+	if err == nil || !strings.Contains(err.Error(), "RECH3330") || !strings.Contains(err.Error(), "после поля или другого индекса не берётся") || !strings.Contains(err.Error(), "положите список в переменную") {
+		t.Fatalf("ожидалась ошибка RECH3330 про адрес элемента поля-списка, получено: %v", err)
+	}
+}
