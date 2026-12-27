@@ -51,7 +51,7 @@ func (d *doc) chainBefore(end int) []string {
 		}
 		revNames = append(revNames, name)
 		i--
-		if i < 0 || d.tokens[i].Type != lexer.DOT {
+		if i < 0 || !isMemberDot(d.tokens[i].Type) {
 			break
 		}
 		i-- // токен перед DOT - следующее (идя назад) имя цепочки
@@ -72,6 +72,8 @@ func (d *doc) chainBefore(end int) []string {
 // курсором); каждый следующий элемент - поле ТЕКУЩЕЙ сущности (методы в
 // середине цепочки не поддержаны - вызов метода "a.метод().поле" не
 // разрешается, cursor должен стоять на самом методе/поле, не после вызова).
+// "?Тип" разворачивается: членов у самого nullable-значения нет, его
+// члены читаются через "?." (или после сужения).
 func (d *doc) resolveChain(chain []string, line int) (ir.Type, bool) {
 	if len(chain) == 0 {
 		return ir.Type{}, false
@@ -92,6 +94,7 @@ func (d *doc) resolveChain(chain []string, line int) (ir.Type, bool) {
 		}
 	}
 	for _, member := range chain[1:] {
+		cur = d.unwrapNullable(cur)
 		if cur.Kind != ir.KindEntity {
 			return ir.Type{}, false
 		}
@@ -111,5 +114,5 @@ func (d *doc) resolveChain(chain []string, line int) (ir.Type, bool) {
 			return ir.Type{}, false
 		}
 	}
-	return cur, true
+	return d.unwrapNullable(cur), true
 }

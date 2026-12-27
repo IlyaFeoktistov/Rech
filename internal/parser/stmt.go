@@ -178,6 +178,9 @@ func (p *Parser) parseStatement() (ast.Stmt, error) {
 		if p.peekAt(1).Type == lexer.DOT || p.peekAt(1).Type == lexer.DBLCOLON {
 			return p.parseDotStatement()
 		}
+		if p.peekAt(1).Type == lexer.QUESTIONDOT {
+			return p.parsePostfixStatement()
+		}
 		if p.peekAt(1).Type == lexer.KwBecomes {
 			return p.parseBecomeStmt()
 		}
@@ -222,6 +225,9 @@ func (p *Parser) parseStatement() (ast.Stmt, error) {
 	case lexer.KwThis:
 		if p.peekAt(1).Type == lexer.DOT {
 			return p.parseDotStatement()
+		}
+		if p.peekAt(1).Type == lexer.QUESTIONDOT {
+			return p.parsePostfixStatement()
 		}
 		if p.peekAt(1).Type == lexer.KwBecomes {
 			return p.parseBecomeStmt()
@@ -291,29 +297,15 @@ func (p *Parser) parseOptionalLoopDepth() (int, error) {
 // продолжения - просто вызов как самостоятельная инструкция, как и раньше.
 func (p *Parser) finishCallChainStmt(call *ast.CallExpr) (ast.Stmt, error) {
 	callsResult := p.cur().Type == lexer.LPAREN && !p.cur().SpaceBefore
-	if p.cur().Type != lexer.DOT && p.cur().Type != lexer.DBLCOLON && !callsResult {
+	if p.cur().Type != lexer.DOT && p.cur().Type != lexer.QUESTIONDOT && p.cur().Type != lexer.DBLCOLON && !callsResult {
 		return &ast.ExprStmt{Call: call, Line: call.Line}, nil
 	}
-	startLine, startCol := p.cur().Line, p.cur().Col
+	start := p.cur()
 	expr, err := p.parsePostfixTail(call)
 	if err != nil {
 		return nil, err
 	}
-	switch e := expr.(type) {
-	case *ast.MethodCallExpr:
-		return &ast.ExprStmt{MethodCall: e, Line: e.Line}, nil
-	case *ast.CallValueExpr:
-		return &ast.ExprStmt{CallValue: e, Line: e.Line}, nil
-	case *ast.FieldAccess:
-		opTok := p.cur()
-		if opTok.Type == lexer.ASSIGN || isCompoundAssignTok(opTok.Type) {
-			return p.finishFieldAssign(e.Receiver, e.Field, e.Static, e.Line)
-		}
-		if isIncDecTok(opTok.Type) {
-			return p.finishFieldIncDec(e.Receiver, e.Field, e.Static, e.Line)
-		}
-	}
-	return nil, errAt(startLine, startCol, CodeStmtRestrict, "доступ к полю сам по себе не является инструкцией - нужен вызов метода или присваивание")
+	return p.finishPostfixStatement(start, expr)
 }
 
 // isIncDecTok - true у "++"/"--" (см. finishFieldIncDec).
@@ -340,6 +332,12 @@ func (p *Parser) parsePostfixStatement() (ast.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
+	return p.finishPostfixStatement(start, expr)
+}
+
+// finishPostfixStatement - инструкция из уже разобранного постфиксного
+// выражения expr, start - его первый токен (см. parsePostfixStatement).
+func (p *Parser) finishPostfixStatement(start lexer.Token, expr ast.Expr) (ast.Stmt, error) {
 	switch e := expr.(type) {
 	case *ast.MethodCallExpr:
 		return &ast.ExprStmt{MethodCall: e, Line: e.Line}, nil
@@ -347,6 +345,10 @@ func (p *Parser) parsePostfixStatement() (ast.Stmt, error) {
 		return &ast.ExprStmt{CallValue: e, Line: e.Line}, nil
 	case *ast.FieldAccess:
 		opTok := p.cur()
+		if e.Safe && (opTok.Type == lexer.ASSIGN || isCompoundAssignTok(opTok.Type) || isIncDecTok(opTok.Type)) {
+			return nil, errAt(opTok.Line, opTok.Col, CodeStmtRestrict, "запись поля через \"?.\" не поддерживается - \"?.\" только читает поле").
+				WithHint("проверьте значение на Ничто (\"если x != Ничто { x.%s = ... }\") или возьмите элемент через \"получить(...)\"", e.Field)
+		}
 		if opTok.Type == lexer.ASSIGN || isCompoundAssignTok(opTok.Type) {
 			return p.finishFieldAssign(e.Receiver, e.Field, e.Static, e.Line)
 		}
@@ -667,6 +669,17 @@ func (p *Parser) parseIndexAssign() (ast.Stmt, error) {
 			return nil, diagnostics.Wrap(err, "после индекса ожидалось \"]\"")
 		}
 		indices = append(indices, index)
+	}
+	if p.cur().Type == lexer.QUESTIONDOT {
+		// "м[i]?.метод()" - безопасный вызов метода элемента.
+		for _, index := range indices {
+			target = &ast.IndexExpr{Receiver: target, Index: index, Line: receiverTok.Line}
+		}
+		expr, err := p.parsePostfixTail(target)
+		if err != nil {
+			return nil, err
+		}
+		return p.finishPostfixStatement(receiverTok, expr)
 	}
 	if p.cur().Type == lexer.DOT && p.peekAt(1).Type == lexer.IDENT {
 		// "м[i][j].а.б.поле = значение" - запись поля элемента (semantic,

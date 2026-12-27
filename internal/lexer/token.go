@@ -145,6 +145,7 @@ const (
 	QUESTION         // ? (префикс nullable-типа: "?Тип")
 	QUESTIONQUESTION // ?? (значение слева, если оно не Ничто, иначе - справа)
 	NULL_ASSIGN      // ?= (присвоить справа, только если слева сейчас Ничто)
+	QUESTIONDOT      // ?. (безопасный доступ: поле/метод, если получатель не Ничто)
 
 	LBRACKET // [
 	RBRACKET // ]
@@ -395,6 +396,8 @@ func (t TokenType) String() string {
 		return "??"
 	case NULL_ASSIGN:
 		return "?="
+	case QUESTIONDOT:
+		return "?."
 	case LBRACKET:
 		return "["
 	case RBRACKET:

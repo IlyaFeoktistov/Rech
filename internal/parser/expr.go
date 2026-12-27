@@ -385,7 +385,7 @@ func (p *Parser) parsePrefixIncDec() (ast.Expr, error) {
 	return &ast.IncDecExpr{Name: name.Value, Op: op.Value, Prefix: true, Line: op.Line}, nil
 }
 
-// parsePostfix разбирает postfix := primary { ("." IDENT) | ("[" expr "]") }.
+// parsePostfix разбирает postfix := primary { ("." | "?.") IDENT | ("[" expr "]") }.
 // Цикл поддерживает цепочки (`x.поле.поле`, `матрица[i]`, в будущем
 // `x.поле[i]` и т. п.) уже сейчас, даже если конкретная конструкция сама их
 // ещё не порождает - незачем переписывать этот уровень грамматики, когда
@@ -411,21 +411,22 @@ func (p *Parser) parsePostfix() (ast.Expr, error) {
 func (p *Parser) parsePostfixTail(expr ast.Expr) (ast.Expr, error) {
 	for {
 		switch p.cur().Type {
-		case lexer.DOT:
+		case lexer.DOT, lexer.QUESTIONDOT:
 			dot := p.advance()
+			safe := dot.Type == lexer.QUESTIONDOT
 			field, err := p.expect(lexer.IDENT)
 			if err != nil {
-				return nil, diagnostics.Wrap(err, "после \".\" ожидалось имя поля или метода")
+				return nil, diagnostics.Wrap(err, "после %q ожидалось имя поля или метода", dot.Value)
 			}
 			if p.cur().Type == lexer.LPAREN {
 				args, err := p.parseArgList()
 				if err != nil {
 					return nil, diagnostics.Wrap(err, "в аргументах вызова метода %q", field.Value)
 				}
-				expr = &ast.MethodCallExpr{Receiver: expr, Method: field.Value, Args: args, Line: dot.Line}
+				expr = &ast.MethodCallExpr{Receiver: expr, Method: field.Value, Args: args, Safe: safe, Line: dot.Line}
 				continue
 			}
-			expr = &ast.FieldAccess{Receiver: expr, Field: field.Value, Line: dot.Line}
+			expr = &ast.FieldAccess{Receiver: expr, Field: field.Value, Safe: safe, Line: dot.Line}
 		case lexer.DBLCOLON:
 			dc := p.advance()
 			field, err := p.expect(lexer.IDENT)

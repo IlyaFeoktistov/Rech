@@ -76,6 +76,7 @@ func TestLexerCompoundAssignTokens(t *testing.T) {
 		"?":  QUESTION,
 		"??": QUESTIONQUESTION,
 		"?=": NULL_ASSIGN,
+		"?.": QUESTIONDOT,
 	}
 	for src, want := range cases {
 		types := tokenTypes(t, src)

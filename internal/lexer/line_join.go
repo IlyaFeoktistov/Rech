@@ -1,14 +1,14 @@
 package lexer
 
-// Перенос строки перед "." и "," незначим: строка, начинающаяся с точки
-// (продолжение цепочки вызовов "список\n    .добавить(1)") или с запятой
+// Перенос строки перед ".", "?." и "," незначим: строка, начинающаяся с
+// точки (продолжение цепочки вызовов "список\n    .добавить(1)") или с запятой
 // (запятая в начале строки в аргументах, параметрах, литералах), не бывает
 // самостоятельной инструкцией - такая строка продолжает предыдущую. NEWLINE
 // перед ней (вместе с пустыми строками между) убирается здесь, один раз для
 // всех мест грамматики.
 
 // joinLeadingDotComma - tokens без NEWLINE, за которыми (через другие
-// NEWLINE) следует DOT или COMMA.
+// NEWLINE) следует DOT, QUESTIONDOT или COMMA.
 func joinLeadingDotComma(tokens []Token) []Token {
 	out := tokens[:0]
 	for i := 0; i < len(tokens); i++ {
@@ -17,7 +17,7 @@ func joinLeadingDotComma(tokens []Token) []Token {
 			for j < len(tokens) && tokens[j].Type == NEWLINE {
 				j++
 			}
-			if j < len(tokens) && (tokens[j].Type == DOT || tokens[j].Type == COMMA) {
+			if j < len(tokens) && (tokens[j].Type == DOT || tokens[j].Type == QUESTIONDOT || tokens[j].Type == COMMA) {
 				i = j - 1
 				continue
 			}

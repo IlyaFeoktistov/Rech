@@ -34,7 +34,7 @@ func matchFunctionRefs(toks []lexer.Token, name string) []lexer.Token {
 		if i > 0 && toks[i-1].Type == lexer.KwFunction {
 			continue
 		}
-		if i > 0 && toks[i-1].Type == lexer.DOT {
+		if i > 0 && isMemberDot(toks[i-1].Type) {
 			continue
 		}
 		if i > 0 && toks[i-1].Type == lexer.BITAND {
@@ -55,7 +55,7 @@ func matchFunctionRefs(toks []lexer.Token, name string) []lexer.Token {
 func matchMethodRefs(toks []lexer.Token, name string) []lexer.Token {
 	var out []lexer.Token
 	for i, tok := range toks {
-		if tok.Type == lexer.IDENT && tok.Value == name && i > 0 && toks[i-1].Type == lexer.DOT && isCallSite(toks, i) {
+		if tok.Type == lexer.IDENT && tok.Value == name && i > 0 && isMemberDot(toks[i-1].Type) && isCallSite(toks, i) {
 			out = append(out, tok)
 		}
 	}
@@ -122,7 +122,7 @@ func skipGenericArgs(toks []lexer.Token, ltIdx int) (closeIdx int, ok bool) {
 func matchMemberRefs(toks []lexer.Token, name string) []lexer.Token {
 	var out []lexer.Token
 	for i, tok := range toks {
-		if tok.Type == lexer.IDENT && tok.Value == name && i > 0 && toks[i-1].Type == lexer.DOT {
+		if tok.Type == lexer.IDENT && tok.Value == name && i > 0 && isMemberDot(toks[i-1].Type) {
 			out = append(out, tok)
 		}
 	}
@@ -146,7 +146,7 @@ func matchModuleConstRefs(toks []lexer.Token, name string) []lexer.Token {
 		if tok.Type != lexer.IDENT || tok.Value != name {
 			continue
 		}
-		if i > 0 && (toks[i-1].Type == lexer.KwConst || toks[i-1].Type == lexer.DOT) {
+		if i > 0 && (toks[i-1].Type == lexer.KwConst || isMemberDot(toks[i-1].Type)) {
 			continue
 		}
 		out = append(out, tok)

@@ -136,7 +136,10 @@ type FieldAccess struct {
 	// "Статические члены"). false - обычное "." (получатель - значение,
 	// поле/константа читается через него как раньше).
 	Static bool
-	Line   int
+	// Safe - разобрано через "?." ("получатель?.поле"): Receiver - "?T",
+	// при Ничто результат Ничто, тип результата - "?F".
+	Safe bool
+	Line int
 }
 
 func (*FieldAccess) node() {}
@@ -166,7 +169,10 @@ type MethodCallExpr struct {
 	// FieldAccess.Static, тот же смысл, для вызова метода вместо чтения
 	// поля.
 	Static bool
-	Line   int
+	// Safe - разобрано через "?." (см. FieldAccess.Safe): при Ничто у
+	// получателя метод не вызывается и аргументы не вычисляются.
+	Safe bool
+	Line int
 }
 
 func (*MethodCallExpr) node() {}

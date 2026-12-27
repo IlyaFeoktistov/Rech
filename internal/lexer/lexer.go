@@ -252,6 +252,10 @@ func (l *Lexer) next() (Token, error) {
 			l.advance()
 			return Token{Type: NULL_ASSIGN, Value: "?=", Line: line, Col: col}, nil
 		}
+		if l.peek() == '.' && l.peekAt(1) != '.' {
+			l.advance()
+			return Token{Type: QUESTIONDOT, Value: "?.", Line: line, Col: col}, nil
+		}
 		return Token{Type: QUESTION, Value: "?", Line: line, Col: col}, nil
 	case r == '[':
 		l.advance()

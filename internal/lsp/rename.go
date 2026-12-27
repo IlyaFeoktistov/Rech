@@ -63,7 +63,7 @@ func (d *doc) renameSymbolAt(line, col int) (renameSymbol, error) {
 	if i < 0 || d.tokens[i].Type != lexer.IDENT {
 		return renameSymbol{}, errors.New("под курсором нет имени")
 	}
-	if i > 0 && (d.tokens[i-1].Type == lexer.DOT || d.tokens[i-1].Type == lexer.DBLCOLON) {
+	if i > 0 && (isMemberDot(d.tokens[i-1].Type) || d.tokens[i-1].Type == lexer.DBLCOLON) {
 		return renameSymbol{}, errRenameMember
 	}
 	name := d.tokens[i].Value
@@ -210,7 +210,7 @@ func (d *doc) matchingTokens(toks []lexer.Token, from, to int, match func(string
 	prev := lexer.EOF
 	for _, t := range toks {
 		if t.Line >= from && t.Line <= to && t.Type == lexer.IDENT &&
-			prev != lexer.DOT && prev != lexer.DBLCOLON && match(t.Value) {
+			!isMemberDot(prev) && prev != lexer.DBLCOLON && match(t.Value) {
 			out = append(out, t)
 		}
 		prev = t.Type

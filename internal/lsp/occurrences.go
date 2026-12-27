@@ -109,7 +109,7 @@ func (d *doc) tokenOccurrences(from, to int, match func(word string) bool) []occ
 	prevType := lexer.EOF
 	for _, t := range d.tokens {
 		if t.Line >= from && t.Line <= to && t.Type == lexer.IDENT &&
-			prevType != lexer.DOT && prevType != lexer.DBLCOLON && match(t.Value) {
+			!isMemberDot(prevType) && prevType != lexer.DBLCOLON && match(t.Value) {
 			out = append(out, occPos{Line: t.Line, Col: t.Col, Len: len([]rune(t.Value))})
 		}
 		prevType = t.Type

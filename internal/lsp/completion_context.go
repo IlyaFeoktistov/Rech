@@ -25,10 +25,17 @@ const (
 	completionType                   // "имя: <курсор>" - аннотация типа
 )
 
-// chainElem - звено цепочки получателя: имя и был ли это вызов ("метод()").
+// chainElem - звено цепочки получателя: имя и был ли это вызов ("метод()");
+// index - индексация "[...]" предыдущего звена (name пустое).
 type chainElem struct {
-	name string
-	call bool
+	name  string
+	call  bool
+	index bool
+}
+
+// isMemberDot - "." или "?." перед именем члена.
+func isMemberDot(t lexer.TokenType) bool {
+	return t == lexer.DOT || t == lexer.QUESTIONDOT
 }
 
 type completionCtx struct {
@@ -69,7 +76,7 @@ func (d *doc) completionContextAt(line, col int) completionCtx {
 	}
 	general := completionCtx{prefix: sig[:i+1]}
 	switch sig[i].Type {
-	case lexer.DOT:
+	case lexer.DOT, lexer.QUESTIONDOT:
 		return completionCtx{kind: completionMember, chain: chainBack(sig, i-1)}
 	case lexer.DBLCOLON:
 		if i >= 1 && sig[i-1].Type == lexer.IDENT {
@@ -109,24 +116,21 @@ func isLetter(r rune) bool {
 }
 
 // chainBack - цепочка получателя, кончающаяся токеном j (включительно):
-// имена, "этот" и вызовы "имя(...)" через точку, слева направо.
+// имена, "этот", вызовы "имя(...)" и индексы "[...]" через "."/"?.", слева
+// направо.
 func chainBack(toks []lexer.Token, j int) []chainElem {
 	var rev []chainElem
 	for j >= 0 {
+		for j >= 0 && toks[j].Type == lexer.RBRACKET {
+			j = matchingOpen(toks, j, lexer.LBRACKET, lexer.RBRACKET) - 1
+			if j < 0 {
+				return nil
+			}
+			rev = append(rev, chainElem{index: true})
+		}
 		call := false
 		if toks[j].Type == lexer.RPAREN {
-			depth := 0
-			for ; j >= 0; j-- {
-				if toks[j].Type == lexer.RPAREN {
-					depth++
-				} else if toks[j].Type == lexer.LPAREN {
-					depth--
-					if depth == 0 {
-						break
-					}
-				}
-			}
-			j--
+			j = matchingOpen(toks, j, lexer.LPAREN, lexer.RPAREN) - 1
 			call = true
 			if j < 0 {
 				return nil
@@ -134,7 +138,7 @@ func chainBack(toks []lexer.Token, j int) []chainElem {
 		}
 		t := toks[j]
 		if t.Type != lexer.IDENT && t.Type != lexer.KwThis {
-			if call {
+			if call || len(rev) > 0 && rev[len(rev)-1].index {
 				return nil
 			}
 			break
@@ -144,7 +148,7 @@ func chainBack(toks []lexer.Token, j int) []chainElem {
 			name = "этот"
 		}
 		rev = append(rev, chainElem{name: name, call: call})
-		if j == 0 || toks[j-1].Type != lexer.DOT {
+		if j == 0 || !isMemberDot(toks[j-1].Type) {
 			break
 		}
 		j -= 2
@@ -154,6 +158,24 @@ func chainBack(toks []lexer.Token, j int) []chainElem {
 		out[len(rev)-1-k] = e
 	}
 	return out
+}
+
+// matchingOpen - индекс открывающей скобки open, парной закрывающей
+// toks[j] (close); -1, если её нет.
+func matchingOpen(toks []lexer.Token, j int, open, close lexer.TokenType) int {
+	depth := 0
+	for ; j >= 0; j-- {
+		switch toks[j].Type {
+		case close:
+			depth++
+		case open:
+			depth--
+			if depth == 0 {
+				return j
+			}
+		}
+	}
+	return -1
 }
 
 // completionDoc - документ, по которому автодополнение берёт области
@@ -233,6 +255,9 @@ func (d *doc) resolveCompletionChain(chain []chainElem, line int, blocks []textB
 		}
 	}
 	for _, e := range chain[1:] {
+		if e.index {
+			e = chainElem{name: "получить", call: true}
+		}
 		next, ok := d.memberType(d.unwrapNullable(cur), e)
 		if !ok {
 			return chainTarget{}, false

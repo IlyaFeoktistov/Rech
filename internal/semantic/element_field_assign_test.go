@@ -85,7 +85,7 @@ func TestAnalyzeElementFieldChainAssign(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 	_, err := AnalyzeSource(t, elemHeader+header+"\nфункция главная\n{\n    Список<Узел> узлы = []\n    вывести узлы[0].a\n}\n")
-	if err == nil || !strings.Contains(err.Error(), "получить(...)") {
-		t.Fatalf("ожидалась подсказка про получить(...), получено %v", err)
+	if err == nil || !strings.Contains(err.Error(), "м[i]?.a") || !strings.Contains(err.Error(), "получить(...)") {
+		t.Fatalf("ожидалась подсказка про \"?.\" и получить(...), получено %v", err)
 	}
 }

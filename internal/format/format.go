@@ -298,7 +298,7 @@ func computeLineDepths(toks []lexer.Token, lines []string, prog *ast.Program) (d
 // только для "&".
 func continuationBonus(significant []lexer.Token, i int) int {
 	tok := significant[i]
-	if tok.Type == lexer.DOT {
+	if tok.Type == lexer.DOT || tok.Type == lexer.QUESTIONDOT {
 		return 1 // продолжение цепочки вызовов: "список\n    .добавить(1)"
 	}
 	afterComma := i > 0 && significant[i-1].Type == lexer.COMMA

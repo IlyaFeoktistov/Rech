@@ -70,6 +70,11 @@ func analyzeExpr(sc *ctx, e ast.Expr) (ir.Expr, error) {
 		return await, nil
 
 	case *ast.Identifier:
+		if sc.a != nil {
+			if recv, ok := sc.a.safeReceivers[e.Name]; ok {
+				return recv, nil
+			}
+		}
 		typ, exists := sc.lookup(e.Name)
 		if !exists {
 			if _, isModuleConst := sc.a.moduleConstExprs[e.Name]; isModuleConst {
@@ -140,6 +145,9 @@ func analyzeExpr(sc *ctx, e ast.Expr) (ir.Expr, error) {
 		return analyzeNewExpr(sc, e)
 
 	case *ast.FieldAccess:
+		if e.Safe {
+			return analyzeSafeAccessExpr(sc, e)
+		}
 		if e.Static {
 			return analyzeStaticFieldAccess(sc, e)
 		}
@@ -192,8 +200,8 @@ func analyzeExpr(sc *ctx, e ast.Expr) (ir.Expr, error) {
 		typ := ir.TypeOf(receiver)
 		if typ.Kind != ir.KindEntity {
 			d := errAtLine(e.Line, CodeExprCheck, "нельзя обратиться к полю %q - тип выражения %s, не сущность", e.Field, typ)
-			if _, isIndex := e.Receiver.(*ast.IndexExpr); isIndex && typ.Kind == ir.KindNullable {
-				d.WithHint("индексация \"[...]\" даёт %s: читайте элемент через \"получить(...)\"", typ)
+			if typ.Kind == ir.KindNullable {
+				d.WithHint("%s", nullableMemberHint(e.Receiver, typ, e.Field))
 			}
 			return nil, d
 		}
@@ -229,6 +237,9 @@ func analyzeExpr(sc *ctx, e ast.Expr) (ir.Expr, error) {
 		return &ir.ThisExpr{Entity: sc.thisEntity}, nil
 
 	case *ast.MethodCallExpr:
+		if e.Safe {
+			return analyzeSafeAccessExpr(sc, e)
+		}
 		if e.Static {
 			call, err := analyzeStaticMethodCallExpr(sc, e)
 			if err != nil {
@@ -596,7 +607,11 @@ func analyzeMethodCallOn(sc *ctx, receiver ir.Expr, e *ast.MethodCallExpr) (ir.E
 		}
 		sc.a.markUsesReflection()
 	default:
-		return nil, errAtLine(e.Line, CodeExprCheck, "нельзя вызвать метод %q - тип %s не сущность и не интерфейс", e.Method, typ)
+		d := errAtLine(e.Line, CodeExprCheck, "нельзя вызвать метод %q - тип %s не сущность и не интерфейс", e.Method, typ)
+		if typ.Kind == ir.KindNullable {
+			d.WithHint("%s", nullableMemberHint(e.Receiver, typ, e.Method+"(...)"))
+		}
+		return nil, d
 	}
 	args, err := checkCallArgs(sc, e.Args, sig, e.Line, fmt.Sprintf("метод %q", e.Method), fmt.Sprintf("вызова метода %q", e.Method))
 	if err != nil {

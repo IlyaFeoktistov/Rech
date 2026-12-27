@@ -538,6 +538,9 @@ func analyzeStmt(sc *ctx, s ast.Stmt) (ir.Stmt, error) {
 			return &ir.ExprStmt{Await: await, Line: s.Line}, nil
 		}
 		if s.MethodCall != nil {
+			if s.MethodCall.Safe {
+				return analyzeSafeCallStmt(sc, s.MethodCall, s.Line)
+			}
 			if s.MethodCall.Static {
 				call, err := analyzeStaticMethodCallExpr(sc, s.MethodCall)
 				if err != nil {

@@ -976,3 +976,17 @@ func TestFormatLeadingDotAndCommaStyle(t *testing.T) {
 		t.Fatalf("получено:\n%q\nожидалось:\n%q", got, want)
 	}
 }
+
+// TestFormatSafeAccess - "?." остаётся вплотную ("x?.поле"), строка,
+// начинающаяся с "?.", получает отступ продолжения.
+func TestFormatSafeAccess(t *testing.T) {
+	src := "функция главная\n{\n    Список<?Строка> сп = [\"а\"]\n\n    Целое д = сп[0]?.длина() ?? 0\n    сп[0]\n    ?.длина()\n}\n"
+	want := "функция главная\n{\n    Список<?Строка> сп = [\"а\"]\n\n    Целое д = сп[0]?.длина() ?? 0\n    сп[0]\n        ?.длина()\n}\n"
+	got, err := Format(src)
+	if err != nil {
+		t.Fatalf("неожиданная ошибка: %v", err)
+	}
+	if got != want {
+		t.Fatalf("получено:\n%q\nожидалось:\n%q", got, want)
+	}
+}

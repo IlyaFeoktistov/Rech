@@ -34,7 +34,7 @@ func (d *doc) typeRefMatcher() func([]lexer.Token, string) []lexer.Token {
 			if tok.Type != lexer.IDENT || !forms[tok.Value] {
 				continue
 			}
-			if i > 0 && (typeDeclKeywords[toks[i-1].Type] || toks[i-1].Type == lexer.DOT) {
+			if i > 0 && (typeDeclKeywords[toks[i-1].Type] || isMemberDot(toks[i-1].Type)) {
 				continue
 			}
 			out = append(out, tok)

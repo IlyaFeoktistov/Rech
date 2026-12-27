@@ -264,9 +264,12 @@ addressable    := IDENT | IDENT "." IDENT | IDENT "[" expr "]"
                                              (* ровно один уровень - раздел 22; у Указатель<T>
                                                 "&п[i]" - адрес i-го элемента *)
 incdec_prefix  := ("++" | "--") IDENT
-postfix        := primary { ("." IDENT [ "(" [ arg { "," arg } ] ")" ]) | ("[" expr "]") }
+postfix        := primary { (("." | "?.") IDENT [ "(" [ arg { "," arg } ] ")" ]) | ("[" expr "]") }
                                              (* "[" expr "]" - безопасная индексация, только чтение (ListIndexExpr/DictIndexExpr);
                                                 у Указатель<T> - i-й элемент T без проверки границ *)
+                                             (* "?." - безопасный доступ у значения "?Тип" (раздел 20):
+                                                при Ничто результат Ничто, метод не вызывается; только
+                                                чтение и вызов - левой частью присваивания не бывает *)
 primary        := INT | FLOAT | STRING | TEMPLATE_STRING | "истина" | "ложь" | "Ничто" | ( IDENT [ "++" | "--" ] ) | "этот"
                 | call_expr | new_expr | list_literal | "(" expr ")" | launch_expr | dispatch_expr | await_stmt
                 | lambda_expr | "&" IDENT | parse_expr | serialize_expr
@@ -308,11 +311,13 @@ new_expr       := new_kw type_name "(" [ new_args ] ")"
 new_kw         := "новый" | "новая" | "новое" | "новые"
 new_args       := expr { "," expr }                          (* позиционная форма *)
                 | IDENT ":" expr { "," IDENT ":" expr }       (* именованная форма *)
-method_call_expr := postfix   (* postfix, оканчивающийся на ".имя(...)" *)
+method_call_expr := postfix   (* postfix, оканчивающийся на ".имя(...)" или "?.имя(...)" *)
 ```
 
 Постфиксный `.` (`field_access`) применяется к любому первичному выражению,
-в том числе к результату `call_expr`/`new_expr`. Доступ к члену
+в том числе к результату `call_expr`/`new_expr`. `?.` стоит в той же
+позиции и связывается так же сильно: `точки[i]?.x ?? 0` — это
+`(точки[i]?.x) ?? 0`. Доступ к члену
 перечисления (`Имя.Член`) синтаксически — тот же `postfix`, отдельного
 правила грамматики для него нет. Различие видит только семантический
 анализ.

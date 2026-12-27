@@ -273,9 +273,9 @@ func substExpr(e ast.Expr, subst map[string]string) ast.Expr {
 	case *ast.NewExpr:
 		return &ast.NewExpr{Type: substituteTypeString(e.Type, subst), Args: substExprs(e.Args, subst), FieldNames: e.FieldNames, Line: e.Line, ID: e.ID}
 	case *ast.FieldAccess:
-		return &ast.FieldAccess{Receiver: substExpr(e.Receiver, subst), Field: e.Field, Static: e.Static, Line: e.Line}
+		return &ast.FieldAccess{Receiver: substExpr(e.Receiver, subst), Field: e.Field, Static: e.Static, Safe: e.Safe, Line: e.Line}
 	case *ast.MethodCallExpr:
-		return &ast.MethodCallExpr{Receiver: substExpr(e.Receiver, subst), Method: e.Method, Args: substExprs(e.Args, subst), Static: e.Static, Line: e.Line}
+		return &ast.MethodCallExpr{Receiver: substExpr(e.Receiver, subst), Method: e.Method, Args: substExprs(e.Args, subst), Static: e.Static, Safe: e.Safe, Line: e.Line}
 	case *ast.BinaryExpr:
 		return &ast.BinaryExpr{Op: e.Op, Left: substExpr(e.Left, subst), Right: substExpr(e.Right, subst), Line: e.Line}
 	case *ast.TernaryExpr:
