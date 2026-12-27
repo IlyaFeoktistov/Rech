@@ -13,7 +13,10 @@
 # дополнить настоящими url/sha256 для стабильной (не --HEAD) установки.
 #
 # Установка (после публикации репозитория):
-#   brew install --HEAD installer/macos/rech.rb
+#   brew tap-new --no-git local/rech
+#   cp installer/macos/rech.rb "$(brew --repository)/Library/Taps/local/homebrew-rech/Formula/"
+#   brew install --HEAD local/rech/rech
+# (по пути к файлу Homebrew 4.x formula больше не ставит - "Invalid tap name")
 class Rech < Formula
   desc "Компилятор языка программирования Rech (транспилирует в C)"
   homepage "https://github.com/IlyaFeoktistov/Rech"

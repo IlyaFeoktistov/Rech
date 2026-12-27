@@ -54,7 +54,10 @@
   build-зависимость самой formula, не то, о чём нужно думать), и все
   библиотеки:
   ```sh
-  brew install --HEAD installer/macos/rech.rb
+  # современный Homebrew ставит formula только из tap'а, не по пути к файлу
+  brew tap-new --no-git local/rech
+  cp installer/macos/rech.rb "$(brew --repository)/Library/Taps/local/homebrew-rech/Formula/"
+  brew install --HEAD local/rech/rech
   ```
   **Не проверено** на настоящем macOS/Homebrew (нет такой машины) -
   написана по документированному формату formula, тем же уровнем доверия,

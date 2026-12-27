@@ -30,11 +30,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # GHCR принимает только строчные имена, а владелец репозитория -
+      # "IlyaFeoktistov" ("repository name must be lowercase").
+      - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/rech-docs" >> "$GITHUB_ENV"
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: docs.Dockerfile
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/rech-docs:latest
-            ghcr.io/${{ github.repository_owner }}/rech-docs:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}

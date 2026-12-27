@@ -49,7 +49,12 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - run: brew install --HEAD --build-from-source ./installer/macos/rech.rb
+      # Homebrew 4.x не ставит formula по пути к файлу ("Invalid tap name"),
+      # только из tap'а - кладём rech.rb во временный локальный tap.
+      - run: |
+          brew tap-new --no-git local/rech
+          cp installer/macos/rech.rb "$(brew --repository)/Library/Taps/local/homebrew-rech/Formula/"
+          brew install --HEAD --build-from-source local/rech/rech
       - run: rech version
 
   release:
