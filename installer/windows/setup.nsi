@@ -1,6 +1,19 @@
 ; Установщик Rech для Windows - без admin (RequestExecutionLevel user):
-; кладёт rech.exe в %LOCALAPPDATA%\Rech\bin и добавляет этот каталог в PATH
-; ПОЛЬЗОВАТЕЛЯ (HKCU\Environment, не системный - системный требует admin).
+; кладёт rech.exe в %LOCALAPPDATA%\Rech\<X.Y>\bin и добавляет этот каталог в
+; PATH ПОЛЬЗОВАТЕЛЯ (HKCU\Environment, не системный - системный требует admin).
+;
+; Линейки X.Y (0.3, 0.4, ...) ставятся рядом, патч-релиз перезаписывает свою
+; линейку. Команде rech отвечает последняя установленная: при установке из
+; PATH убираются все каталоги под %LOCALAPPDATA%\Rech\ и добавляется свой;
+; остальные линейки остаются на диске и запускаются полным путём. Каталог
+; %LOCALAPPDATA%\Rech\bin (установка без линейки) удаляется. Деинсталлятор
+; линейки убирает из PATH только свой каталог. RECH_LINE и RECH_VERSION
+; передаёт build.sh (makensis -D...).
+;
+; Каждая установленная линейка доступна и по имени с номером - rech0.3,
+; rech0.4: шим %LOCALAPPDATA%\Rech\shims\rech<X.Y>.cmd запускает rech.exe
+; своей линейки (копия exe не годится - rech ищет deps рядом с собой).
+; Каталог shims всегда в PATH, пока в нём есть хоть один шим.
 ; Не устанавливает C-компилятор/внешние библиотеки сам (Rech транспилирует
 ; в C и требует их для финальной сборки, см. README.md, "Зависимости для
 ; сборки") - только проверяет наличие и предупреждает, если чего-то не
@@ -9,12 +22,9 @@
 ; Собрать: положить rech.exe (go build -o rech.exe ./cmd/rech, GOOS=windows)
 ; рядом с этим файлом, затем "makensis setup.nsi" - см. build.ps1.
 ;
-; Повторная установка (в т. ч. поверх другой версии) не добавляет
-; дублирующуюся запись каталога в PATH - StrContains ищет "$INSTDIR" как
-; отдельный, окружённый ";" сегмент уже записанного PATH (не просто
-; подстроку - иначе более длинный каталог, содержащий $INSTDIR как часть
-; своего имени, ложно засчитался бы совпадением) перед тем, как что-либо
-; дописывать.
+; PATH длиннее, чем помещается в строку NSIS (NSIS_MAX_STRLEN), не
+; изменяется вовсе - иначе записался бы обрезанным; установщик просит
+; добавить каталог вручную.
 ;
 ; Boehm GC и OpenSSL идут в комплекте (deps рядом с rech.exe, fetch_deps.sh).
 ; Проверка остальных внешних библиотек (nghttp2/libpng/libjpeg/клиентов БД) - тем же принципом probe-компиляции/линковки, что и
@@ -40,14 +50,23 @@
 ; ProbeLibTwoHeaders) - и только вместе с уже присутствовавшим Var - сами
 ; по себе заставляют makensis зафиксировать stub раньше, чем "Unicode
 ; true"/"SetCompressor" успевают сработать).
-Name "Rech"
+!ifndef RECH_LINE
+    !error "не задан RECH_LINE (makensis -DRECH_LINE=X.Y) - собирать через build.sh"
+!endif
+!ifndef RECH_VERSION
+    !define RECH_VERSION "${RECH_LINE}"
+!endif
+
+Name "Rech ${RECH_LINE}"
 OutFile "..\..\rech-setup.exe"
-InstallDir "$LOCALAPPDATA\Rech\bin"
+InstallDir "$LOCALAPPDATA\Rech\${RECH_LINE}\bin"
 RequestExecutionLevel user
 Unicode true
 SetCompressor /SOLID lzma
 
-Page directory
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Rech ${RECH_LINE}"
+!define SHIMS_DIR "$LOCALAPPDATA\Rech\shims"
+
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
@@ -61,36 +80,50 @@ Var PROBE_LIBFLAGS ; флаги линковщика очередной проб
 Var PROBE_RESULT ; "1" - найдена, "0" - не найдена, заполняется ProbeLib
 Var MISSING_HINTS ; накопленный текст предупреждений о ненайденных библиотеках
 
-; StrContains - $R0 (needle) в $R1 (haystack) - "1" в $R0 при совпадении,
-; "0" - иначе. Классический самодостаточный NSIS-снипет (посимвольный
-; сдвиг окна длины needle по haystack) - без внешних *.nsh, которых может
-; не быть у makensis по умолчанию.
-Function StrContains
-    Exch $R0 ; needle
+; PathWithout - убирает из PATH сегменты, лежащие внутри каталога-префикса.
+; Вход (стек): PATH, затем префикс с завершающим "\"; выход (стек): новый
+; PATH. Сегмент совпадает, если "сегмент\" начинается с префикса - и сам
+; каталог, и вложенные; сравнение без учёта регистра (StrCmp). Пустые
+; сегменты (";;") выбрасываются.
+!macro PathWithoutFunc un
+Function ${un}PathWithout
+    Exch $R0 ; префикс
     Exch
-    Exch $R1 ; haystack
-    Push $R2
-    Push $R3
-    Push $R4
-    Push $R5
+    Exch $R1 ; PATH
+    Push $R2 ; результат
+    Push $R3 ; текущий сегмент
+    Push $R4 ; символ
+    Push $R5 ; длина префикса
+    Push $R6 ; начало сегмента
 
-    StrLen $R2 $R0
-    StrCpy $R3 0
+    StrCpy $R2 ""
+    StrCpy $R3 ""
+    StrLen $R5 $R0
 
     loop:
-        StrCpy $R4 $R1 $R2 $R3
-        StrCmp $R4 $R0 found
-        StrCmp $R4 "" notfound
-        IntOp $R3 $R3 + 1
+        StrCpy $R4 $R1 1
+        StrCpy $R1 $R1 "" 1
+        StrCmp $R4 ";" segment
+        StrCmp $R4 "" segment
+        StrCpy $R3 "$R3$R4"
         Goto loop
 
-    found:
-        StrCpy $R0 "1"
-        Goto done
-    notfound:
-        StrCpy $R0 "0"
+    segment:
+        StrCpy $R6 "$R3\" $R5
+        ${If} $R3 != ""
+        ${AndIf} $R6 != $R0
+            ${If} $R2 == ""
+                StrCpy $R2 $R3
+            ${Else}
+                StrCpy $R2 "$R2;$R3"
+            ${EndIf}
+        ${EndIf}
+        StrCpy $R3 ""
+        StrCmp $R4 "" done loop
 
     done:
+        StrCpy $R0 $R2
+        Pop $R6
         Pop $R5
         Pop $R4
         Pop $R3
@@ -98,6 +131,21 @@ Function StrContains
         Pop $R1
         Exch $R0
 FunctionEnd
+!macroend
+!insertmacro PathWithoutFunc ""
+!insertmacro PathWithoutFunc "un."
+
+; PathFits - "1" в $0, если строка $1 (значение PATH) гарантированно
+; прочитана целиком: её длина меньше NSIS_MAX_STRLEN - 1.
+!macro PathFitsCheck
+    StrLen $2 $1
+    IntOp $3 ${NSIS_MAX_STRLEN} - 2
+    ${If} $2 < $3
+        StrCpy $0 "1"
+    ${Else}
+        StrCpy $0 "0"
+    ${EndIf}
+!macroend
 
 ; ProbeLib - пробует скомпилировать и слинковать "$PLUGINSDIR\rech_probe.c"
 ; (пуст, кроме нужных #include из $PROBE_HEADERS и пустой "main") через
@@ -159,6 +207,12 @@ Function ProbeLibTwoHeaders
 FunctionEnd
 
 Section "Install"
+    ; Установка без линейки (%LOCALAPPDATA%\Rech\bin) - удаляется; её
+    ; запись в PATH убирает общая чистка PATH ниже.
+    ${If} ${FileExists} "$LOCALAPPDATA\Rech\bin\rech.exe"
+        RMDir /r "$LOCALAPPDATA\Rech\bin"
+    ${EndIf}
+
     SetOutPath "$INSTDIR"
     File "rech.exe"
     File "rech-file.ico"
@@ -169,6 +223,11 @@ Section "Install"
     File /r "deps\*.*"
     SetOutPath "$INSTDIR"
     WriteUninstaller "$INSTDIR\uninstall.exe"
+
+    CreateDirectory "${SHIMS_DIR}"
+    FileOpen $0 "${SHIMS_DIR}\rech${RECH_LINE}.cmd" w
+    FileWrite $0 '@"$INSTDIR\rech.exe" %*$\r$\n'
+    FileClose $0
 
     ; Значок Проводника для .rech/.rechproj/.rechi - ЗАГЛУШКА (не финальный
     ; дизайн, см. rech-vscode/icons - тот же файл там уже подключён как
@@ -189,19 +248,33 @@ Section "Install"
     ; каталог zoneinfo прежних версий установщика больше не нужен.
     RMDir /r "$INSTDIR\zoneinfo"
 
-    ReadRegStr $0 HKCU "Environment" "Path"
-    ${If} $0 == ""
-        WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR"
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "Rech ${RECH_LINE}"
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${RECH_VERSION}"
+    WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "Rech"
+    WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\rech-file.ico"
+    WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+    WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
+    WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+
+    ; PATH: убрать все каталоги Rech (другие линейки, shims, установку без
+    ; линейки), добавить свой и shims - rech в терминале = эта линейка.
+    ReadRegStr $1 HKCU "Environment" "Path"
+    !insertmacro PathFitsCheck
+    ${If} $0 == "1"
+        Push $1
+        Push "$LOCALAPPDATA\Rech\"
+        Call PathWithout
+        Pop $1
+        ${If} $1 == ""
+            StrCpy $1 "$INSTDIR;${SHIMS_DIR}"
+        ${Else}
+            StrCpy $1 "$1;$INSTDIR;${SHIMS_DIR}"
+        ${EndIf}
+        WriteRegExpandStr HKCU "Environment" "Path" $1
         SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=5000
     ${Else}
-        Push ";$0;"
-        Push ";$INSTDIR;"
-        Call StrContains
-        Pop $1
-        ${If} $1 == "0"
-            WriteRegExpandStr HKCU "Environment" "Path" "$0;$INSTDIR"
-            SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=5000
-        ${EndIf}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Переменная PATH слишком длинная, установщик её не менял.$\r$\n$\r$\nДобавьте в PATH вручную:$\r$\n  $INSTDIR$\r$\n  ${SHIMS_DIR}$\r$\nи уберите оттуда другие каталоги %LOCALAPPDATA%\Rech\."
     ${EndIf}
 
     ; Компилятор - тот же порядок поиска, что и internal/toolchain.CC (env
@@ -291,6 +364,16 @@ Section "Install"
 SectionEnd
 
 Section "Uninstall"
+    ; Значок файлов .rech убирается, только если он от этой линейки.
+    ReadRegStr $0 HKCU "Software\Classes\Rech.SourceFile\DefaultIcon" ""
+    ${If} $0 == "$INSTDIR\rech-file.ico,0"
+        DeleteRegKey HKCU "Software\Classes\.rech"
+        DeleteRegKey HKCU "Software\Classes\.rechproj"
+        DeleteRegKey HKCU "Software\Classes\.rechi"
+        DeleteRegKey HKCU "Software\Classes\Rech.SourceFile"
+        System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
+    ${EndIf}
+
     Delete "$INSTDIR\rech.exe"
     Delete "$INSTDIR\rech-file.ico"
     Delete "$INSTDIR\uninstall.exe"
@@ -298,10 +381,29 @@ Section "Uninstall"
     RMDir /r "$INSTDIR\zoneinfo"
     RMDir /r "$INSTDIR\deps"
     RMDir "$INSTDIR"
+    ; Каталог линейки - только если опустел.
+    RMDir "$INSTDIR\.."
 
-    DeleteRegKey HKCU "Software\Classes\.rech"
-    DeleteRegKey HKCU "Software\Classes\.rechproj"
-    DeleteRegKey HKCU "Software\Classes\.rechi"
-    DeleteRegKey HKCU "Software\Classes\Rech.SourceFile"
-    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0x0000, i 0, i 0)'
+    DeleteRegKey HKCU "${UNINST_KEY}"
+
+    Delete "${SHIMS_DIR}\rech${RECH_LINE}.cmd"
+    RMDir "${SHIMS_DIR}"
+
+    ReadRegStr $1 HKCU "Environment" "Path"
+    !insertmacro PathFitsCheck
+    ${If} $0 == "1"
+        Push $1
+        Push "$INSTDIR\"
+        Call un.PathWithout
+        Pop $1
+        ${IfNot} ${FileExists} "${SHIMS_DIR}\*.*"
+            Push $1
+            Push "${SHIMS_DIR}\"
+            Call un.PathWithout
+            Pop $1
+        ${EndIf}
+        WriteRegExpandStr HKCU "Environment" "Path" $1
+        SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=5000
+    ${EndIf}
+    RMDir "$LOCALAPPDATA\Rech"
 SectionEnd

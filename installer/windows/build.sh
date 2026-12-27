@@ -37,6 +37,8 @@ echo "Building rech.exe (версия $VERSION)..."
 echo "Fetching bundled libraries (Boehm GC, OpenSSL)..."
 "$REPO_ROOT/installer/windows/fetch_deps.sh"
 echo "Building rech-setup.exe..."
-(cd "$REPO_ROOT/installer/windows" && makensis setup.nsi)
+# Линейка X.Y - каталог установки %LOCALAPPDATA%\Rech\<X.Y>\bin (см. setup.nsi).
+RECH_LINE="$(echo "$BASE_VERSION" | cut -d. -f1-2)"
+(cd "$REPO_ROOT/installer/windows" && makensis -DRECH_LINE="$RECH_LINE" -DRECH_VERSION="$VERSION" setup.nsi)
 
 echo "Done: $REPO_ROOT/rech-setup.exe"
