@@ -669,12 +669,17 @@ func (p *Parser) parseIndexAssign() (ast.Stmt, error) {
 		indices = append(indices, index)
 	}
 	if p.cur().Type == lexer.DOT && p.peekAt(1).Type == lexer.IDENT {
-		// "м[i][j].поле = значение" - запись поля элемента (semantic,
+		// "м[i][j].а.б.поле = значение" - запись поля элемента (semantic,
 		// element_field_assign.go).
-		p.advance() // "."
-		field := p.advance()
 		for _, index := range indices {
 			target = &ast.IndexExpr{Receiver: target, Index: index, Line: receiverTok.Line}
+		}
+		p.advance() // "."
+		field := p.advance()
+		for p.cur().Type == lexer.DOT && p.peekAt(1).Type == lexer.IDENT {
+			target = &ast.FieldAccess{Receiver: target, Field: field.Value, Line: receiverTok.Line}
+			p.advance() // "."
+			field = p.advance()
 		}
 		if isIncDecTok(p.cur().Type) {
 			return p.finishFieldIncDec(target, field.Value, false, receiverTok.Line)

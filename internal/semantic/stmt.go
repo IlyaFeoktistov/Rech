@@ -610,8 +610,8 @@ func analyzeStmt(sc *ctx, s ast.Stmt) (ir.Stmt, error) {
 		if s.Static {
 			return analyzeStaticFieldAssign(sc, s)
 		}
-		if base, levels, ok := elementFieldTarget(sc, s.Receiver); ok {
-			return analyzeElementFieldAssign(sc, s, base, levels)
+		if base, levels, path, isStruct, ok := elementFieldTarget(sc, s.Receiver); ok {
+			return analyzeElementFieldAssign(sc, s, base, levels, path, isStruct)
 		}
 		// "п.a = 1" у структуры без значения - запись поля, не чтение "п"
 		// (bare_struct_fields.go).

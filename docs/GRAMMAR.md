@@ -166,7 +166,8 @@ field_incdec_stmt := ( IDENT | "этот" ) "." IDENT ( "++" | "--" )
                                                 имени - у поля нет формы "как выражение") *)
 assign_op      := "=" | "+=" | "-=" | "*=" | "/=" | "%="
 null_coalesce_assign := IDENT "?=" expr
-index_assign   := IDENT "[" expr "]" "=" expr
+index_assign   := IDENT "[" expr "]" { "[" expr "]" }
+                  ( "=" expr | "." IDENT { "." IDENT } ( assign_op expr | "++" | "--" ) )
 deref_assign   := "*" unary ( assign_op expr | "++" | "--" )
                 | ( "++" | "--" ) ( "*" unary | "(" "*" unary ")" )
                                              (* запись через указатель (раздел 22); "*п--" - как в C,

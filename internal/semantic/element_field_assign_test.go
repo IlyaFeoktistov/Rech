@@ -53,3 +53,39 @@ func TestAnalyzeNestedElementFieldAssign(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 }
+
+// TestAnalyzeElementFieldChainAssign - цепочка полей после индекса и
+// элементы-сущности; чтение поля через "[...]" - ошибка с подсказкой.
+func TestAnalyzeElementFieldChainAssign(t *testing.T) {
+	const header = `структура Отрезок
+{
+    имеет:
+        Пара начало
+}
+
+сущность Узел
+{
+    имеет:
+        Целое a
+        Пара место
+}
+`
+	if _, err := AnalyzeSource(t, elemHeader+header+`
+функция главная
+{
+    Список<Отрезок> отрезки = [новый Отрезок(новая Пара(a: 1))]
+    отрезки[0].начало.a = 7
+    отрезки[0].начало.a += 1
+    отрезки[0].начало.a++
+    Список<Узел> узлы = [новый Узел(a: 1, место: новая Пара(a: 1))]
+    узлы[0].a = 5
+    узлы[0].место.a--
+}
+`); err != nil {
+		t.Fatalf("неожиданная ошибка: %v", err)
+	}
+	_, err := AnalyzeSource(t, elemHeader+header+"\nфункция главная\n{\n    Список<Узел> узлы = []\n    вывести узлы[0].a\n}\n")
+	if err == nil || !strings.Contains(err.Error(), "получить(...)") {
+		t.Fatalf("ожидалась подсказка про получить(...), получено %v", err)
+	}
+}

@@ -191,7 +191,11 @@ func analyzeExpr(sc *ctx, e ast.Expr) (ir.Expr, error) {
 		receiver = maybeUnwrapNarrowed(sc, receiver)
 		typ := ir.TypeOf(receiver)
 		if typ.Kind != ir.KindEntity {
-			return nil, errAtLine(e.Line, CodeExprCheck, "нельзя обратиться к полю %q - тип выражения %s, не сущность", e.Field, typ)
+			d := errAtLine(e.Line, CodeExprCheck, "нельзя обратиться к полю %q - тип выражения %s, не сущность", e.Field, typ)
+			if _, isIndex := e.Receiver.(*ast.IndexExpr); isIndex && typ.Kind == ir.KindNullable {
+				d.WithHint("индексация \"[...]\" даёт %s: читайте элемент через \"получить(...)\"", typ)
+			}
+			return nil, d
 		}
 		sig := sc.entities[typ.Entity]
 		idx := sig.fieldIndex(e.Field)
